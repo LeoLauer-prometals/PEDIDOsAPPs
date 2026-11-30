@@ -1873,6 +1873,7 @@
                 <option value="vendedor" selected>Vendedor(a)</option>
                 <option value="admin">Administrativo</option>
                 <option value="visualizador">Visualizador(a) — só vê, não altera nada</option>
+                <option value="engenharia">Engenharia — vê tudo e cuida da instrução de processo e do cadastro de itens</option>
               </select>
             </div>
             <div class="field">
@@ -1935,7 +1936,7 @@
    ═══════════════════════════════════════════════════════════════ */
 // Versão exibida discretamente na barra lateral (ver #brand-version) — só
 // precisa trocar aqui quando lançar uma atualização nova.
-const APP_VERSION = '6.6';
+const APP_VERSION = '6.7';
 const SUPABASE_URL = 'https://chcckzziyrvdyjyxncgv.supabase.co';
 const SUPABASE_ANON_KEY = 'sb_publishable_3DRYi8H-u1HZHpaILRTGFg_rUw4WznA';
 const ANEXOS_BUCKET = 'anexos-pedidos';
@@ -1951,6 +1952,16 @@ function isAdmin(){ return !!(currentProfile && currentProfile.papel === 'admin'
 // que não têm (e não precisam ter) uma checagem isAdmin()/isVisualizador()
 // própria.
 function isVisualizador(){ return !!(currentProfile && currentProfile.papel === 'visualizador'); }
+// Versão 6.7 — papel "Engenharia": vê tudo (como o Visualizador), mas, em vez
+// de ser 100% de leitura, mexe no que é da engenharia — marca a instrução de
+// processo, cuida do cadastro de itens e corrige os campos de engenharia de
+// um item já lançado. Nada de pedido, nota, saída ou cliente.
+// (Pedido do usuário: "vendedores mexem com as vendas, quem mexe com a
+// engenharia?".)
+function isEngenharia(){ return !!(currentProfile && currentProfile.papel === 'engenharia'); }
+// Papéis que existem pra acompanhar o trabalho dos outros — são os que têm a
+// lista de "o que pode ver" em Configurações.
+function ehPapelDeLeitura(){ return isVisualizador() || isEngenharia(); }
 // "Enxerga tudo igual admin" (telas/listas que hoje só abrem pro admin por
 // serem uma VISÃO mais ampla de dados — não uma ação de escrever/alterar
 // algo). Usado só nos pontos que são puramente visualização; pontos que
@@ -1965,9 +1976,10 @@ function vendedorLimiteDoVisualizador(){
   const nome = currentProfile && currentProfile.vendedor_nome;
   return nome ? nome : null;
 }
-function podeVerTudo(){ return isAdmin() || (isVisualizador() && !vendedorLimiteDoVisualizador()); }
+function podeVerTudo(){ return isAdmin() || isEngenharia() || (isVisualizador() && !vendedorLimiteDoVisualizador()); }
 function rotuloPapel(papel){
   if(papel === 'admin') return 'Administrativo';
+  if(papel === 'engenharia') return 'Engenharia';
   if(papel === 'visualizador') return 'Visualizador(a)';
   return 'Vendedor(a)';
 }
@@ -2018,7 +2030,7 @@ const VISUALIZADOR_CATALOGO = [
 // Para Visualizador: lê a chave do perfil (padrão = liberado).
 // Para qualquer outro papel: sempre true — essas opções não se aplicam.
 function visualizadorPodeVer(chave){
-  if(!isVisualizador()) return true;
+  if(!ehPapelDeLeitura()) return true;
   const valor = currentProfile && currentProfile.permissoes ? currentProfile.permissoes[chave] : undefined;
   return valor !== false;
 }
@@ -2029,6 +2041,17 @@ function permissaoPadraoLigada(chave){
 function temPermissao(chave){
   if(isAdmin()) return true;
   if(isVisualizador()) return false; // nunca, mesmo que alguém force true no banco
+  if(isEngenharia()){
+    // O papel já define o que ela faz: engenharia do item, cadastro de itens
+    // e instrução de processo. As ações comerciais (cancelar, finalizar,
+    // remover nota, editar valor, cadastro de clientes) são sempre não.
+    if(chave === 'marcar_instrucao_processo') return true;
+    if(chave === 'alterar_cadastro_itens'){
+      const v = currentProfile && currentProfile.permissoes ? currentProfile.permissoes[chave] : undefined;
+      return v !== false; // o admin ainda pode tirar essa de uma conta específica
+    }
+    return false;
+  }
   const valor = currentProfile && currentProfile.permissoes ? currentProfile.permissoes[chave] : undefined;
   if(valor === true) return true;
   if(valor === false) return false;
@@ -2044,7 +2067,7 @@ function podeEditarValor(){ return temPermissao('editar_valor'); }
 // de faturamento da empresa (esses continuam em podeVerTudo()) nem muda a
 // lista de pedidos/saídas da pessoa, que segue sendo só a dela.
 function podeVerVendasVendedores(){
-  if(isVisualizador()) return visualizadorPodeVer('ver_vendas_vendedores');
+  if(ehPapelDeLeitura()) return visualizadorPodeVer('ver_vendas_vendedores');
   return podeVerTudo() || temPermissao('ver_vendas_vendedores');
 }
 // Valores de faturamento da empresa (Painel e totais de Saídas).
@@ -2064,10 +2087,32 @@ function podeAlterarCadastroItens(){ return temPermissao('alterar_cadastro_itens
 // banco (ver migracao_6_1.sql) — continua sendo a proteção real; isso aqui é
 // só pra também bloquear na tela, sem precisar caçar uma por uma todas as
 // dezenas de funções que hoje já funcionam pra qualquer autenticado.
+// Versão 6.7: a trava deixou de ser só do Visualizador. Agora ela sabe, por
+// papel, QUAIS tabelas a conta pode escrever:
+//   Visualizador → nenhuma (segue 100% leitura, como na 6.1);
+//   Engenharia   → instrução de processo, cadastro de itens e o item do
+//                  pedido (e, nesse último, só os campos de engenharia — o
+//                  resto é devolvido ao valor original antes de salvar, e o
+//                  banco ainda confere por gatilho; ver migracao_6_7.sql);
+//   demais       → sem restrição (as regras normais de permissão valem).
+function tabelasQuePossoEscrever(){
+  if(isVisualizador()) return [];
+  if(isEngenharia()) return ['instrucoes_processo', 'discos', 'fundidos', 'itens'];
+  return null; // sem restrição por papel
+}
 function instalarTravaVisualizador(clienteBase){
-  function bloqueado(){ return isVisualizador(); }
+  function bloqueado(tabela){
+    const permitidas = tabelasQuePossoEscrever();
+    if(permitidas === null) return false;
+    if(!tabela) return permitidas.length === 0; // storage/auth/functions
+    return !permitidas.includes(tabela);
+  }
   function avisar(){
-    try{ showToast('Modo visualização: essa conta só pode ver dados, não alterar nada.'); }catch(e){}
+    try{
+      showToast(isEngenharia()
+        ? 'Conta de Engenharia: essa parte é só de leitura pra você.'
+        : 'Modo visualização: essa conta só pode ver dados, não alterar nada.');
+    }catch(e){}
   }
   // "stub" encadeável: qualquer método chamado nele (.eq(), .select(),
   // .single(), .order()...) devolve ele mesmo, então a cadeia inteira do
@@ -2095,7 +2140,7 @@ function instalarTravaVisualizador(clienteBase){
       if(typeof qb[metodo] !== 'function') return;
       const orig = qb[metodo].bind(qb);
       qb[metodo] = function(...args){
-        if(bloqueado()){ avisar(); return stubBloqueado(); }
+        if(bloqueado(tabela)){ avisar(); return stubBloqueado(); }
         return orig(...args);
       };
     });
@@ -2566,6 +2611,7 @@ function renderPerfisAdmin(){
             <option value="vendedor" ${perfil.papel!=='admin' && perfil.papel!=='visualizador'?'selected':''}>Vendedor(a)</option>
             <option value="admin" ${perfil.papel==='admin'?'selected':''}>Administrativo</option>
             <option value="visualizador" ${perfil.papel==='visualizador'?'selected':''}>Visualizador(a) — só vê, não altera nada</option>
+            <option value="engenharia" ${perfil.papel==='engenharia'?'selected':''}>Engenharia — instrução de processo e cadastro de itens</option>
           </select>
           <select onchange="salvarVendedorNomePerfil('${perfil.id}', this.value)">
             ${vendedorOptions(perfil.vendedor_nome || '')}
@@ -2573,11 +2619,13 @@ function renderPerfisAdmin(){
         </div>
       </div>
       ${perfil.papel==='admin' ? '<div class="detail-sub" style="margin:0;">Administrativo já tem acesso completo — permissões abaixo não se aplicam.</div>' :
-        perfil.papel==='visualizador' ? `
+        (perfil.papel==='visualizador' || perfil.papel==='engenharia') ? `
       <div class="detail-sub" style="margin:0 0 10px;">
-        Visualizador(a) nunca altera nada no sistema — as ações de escrita ficam bloqueadas por conta do papel, não precisam ser marcadas aqui.
-        O que dá pra escolher é <strong>o que essa pessoa enxerga</strong>. Tudo vem liberado; desmarque o que ela não deve ver.
-        Se você escolher um <strong>vendedor vinculado</strong> no campo acima, ela passa a ver só os pedidos, saídas e relatórios daquele vendedor${perfil.vendedor_nome ? ` — hoje: <strong>${escHtml(perfil.vendedor_nome)}</strong>` : ' (hoje: a empresa inteira)'}.
+        ${perfil.papel==='engenharia'
+          ? 'Engenharia já pode, por conta do papel: <strong>marcar a instrução de processo</strong>, mexer no <strong>cadastro de itens</strong> (discos/fundidos, com desenho e foto) e corrigir os <strong>campos de engenharia de um item já lançado</strong>. Pedido, nota, saída, cliente, valor, quantidade e prazo continuam fora do alcance dela.'
+          : 'Visualizador(a) nunca altera nada no sistema — as ações de escrita ficam bloqueadas por conta do papel, não precisam ser marcadas aqui.'}
+        O que dá pra escolher aqui é <strong>o que essa pessoa enxerga</strong>. Tudo vem liberado; desmarque o que ela não deve ver.
+        ${perfil.papel==='visualizador' ? `Se você escolher um <strong>vendedor vinculado</strong> no campo acima, ela passa a ver só os pedidos, saídas e relatórios daquele vendedor${perfil.vendedor_nome ? ` — hoje: <strong>${escHtml(perfil.vendedor_nome)}</strong>` : ' (hoje: a empresa inteira)'}.` : ''}
       </div>
       <table class="perm-tabela">
         <thead><tr><th>Pode ver</th><th style="text-align:center;">Liberado</th></tr></thead>
@@ -2654,6 +2702,16 @@ async function criarContaAdmin(){
     return;
   }
   if(data && data.error){ erroEl.textContent = 'Erro ao criar conta: ' + data.error; return; }
+  // Versão 6.7: a Edge Function `criar-conta` publicada no Supabase pode ser
+  // de uma versão anterior, que só conhece 'admin'/'visualizador' e trata o
+  // resto como vendedor. Em vez de obrigar a republicar a function toda vez
+  // que um papel novo aparece, o papel escolhido é confirmado aqui depois da
+  // criação (admin pode atualizar qualquer perfil). Se a function já tiver
+  // gravado o papel certo, este update só repete o que já está lá.
+  if(papel && papel !== 'vendedor'){
+    const { error: erroPapel } = await sb.from('profiles').update({ papel }).eq('email', email);
+    if(erroPapel) console.warn('Conta criada, mas não consegui confirmar o papel "' + papel + '":', erroPapel.message || erroPapel);
+  }
   document.getElementById('cfg-novo-nome').value = '';
   document.getElementById('cfg-novo-email').value = '';
   document.getElementById('cfg-novo-senha').value = '';
@@ -4414,7 +4472,7 @@ const AREA_DA_ABA = {
 };
 function podeAbrirAba(tab){
   // Lançar pedido não faz sentido pra quem só visualiza.
-  if(tab === 'vendas') return !isVisualizador();
+  if(tab === 'vendas') return !ehPapelDeLeitura();
   if(tab === 'cadastros-representantes') return isAdmin();
   const area = AREA_DA_ABA[tab];
   if(!area) return true; // Configurações: sempre (é onde a pessoa troca a própria senha)
@@ -6915,7 +6973,7 @@ function openDetail(id){
       <div class="detail-tab-panel ${abaDetalheAtual==='itens'?'active':''}" data-tabpanel="itens">
         <div class="panel" style="margin-bottom:14px;">
           <h2 class="secao">Itens do pedido</h2>
-          ${(()=>{ var valorTravado = !!itemEmEdicao && !podeEditarValor(); window.__valorTravadoAtual = valorTravado; return ''; })()}
+          ${(()=>{ var valorTravado = (!!itemEmEdicao && !podeEditarValor()) || isEngenharia(); window.__valorTravadoAtual = valorTravado; return ''; })()}
           ${p.tipo === 'fundidos' ? `
           <div class="field" style="margin-bottom:10px; max-width:320px;">
             <label>Precificação do item</label>
@@ -6939,17 +6997,18 @@ function openDetail(id){
             <input id="d-item-valorunit" placeholder="R$" value="${itemEmEdicaoValorUnit}" oninput="formatarMoedaInput(this); calcularValorItemPorKgPedido();" ${window.__valorTravadoAtual?'disabled':''}>
           </div>
           ${window.__valorTravadoAtual ? '<div class="detail-sub" style="margin:-6px 0 10px; color:var(--erro);">Você não tem permissão para alterar o valor deste item — fale com o admin.</div>' : ''}
+          ${isEngenharia() ? '<div class="detail-sub" style="margin:-6px 0 10px;">Conta de Engenharia: dá pra ajustar liga, descrição, desenho e os campos de engenharia deste item. Código, quantidade, valor e prazo ficam travados.</div>' : ''}
           ${itemEmEdicao ? `<div class="detail-sub" style="margin-bottom:8px; color:var(--accent); font-weight:700;">Editando o item ${itemEmEdicao.codigo||'-'} — ajuste os campos abaixo e clique em "Salvar edição". <span class="x" style="color:var(--text-muted);" onclick="cancelarEdicaoItemPedido('${p.id}')">cancelar edição</span></div>` : ''}
           <div class="nota-grid">
-            <div class="field field-busca"><label>Código do item <span id="d-item-engenharia-status" class="detail-sub" style="font-weight:400;"></span></label><input id="d-item-codigo" value="${itemEmEdicao?.codigo||''}" autocomplete="off"><div class="busca-dropdown" id="d-item-codigo-dropdown"></div></div>
-            <div class="field"><label>Quantidade</label><input id="d-item-qtd" value="${itemEmEdicao?.quantidade||''}" oninput="calcularValorItemPorKgPedido()"></div>
+            <div class="field field-busca"><label>Código do item <span id="d-item-engenharia-status" class="detail-sub" style="font-weight:400;"></span></label><input id="d-item-codigo" value="${itemEmEdicao?.codigo||''}" autocomplete="off" ${isEngenharia()?'disabled':''}><div class="busca-dropdown" id="d-item-codigo-dropdown"></div></div>
+            <div class="field"><label>Quantidade</label><input id="d-item-qtd" value="${itemEmEdicao?.quantidade||''}" oninput="calcularValorItemPorKgPedido()" ${isEngenharia()?'disabled':''}></div>
             <div class="field"><label>Valor sem IPI (total, calculado)</label><input id="d-item-valor" placeholder="R$" value="${itemEmEdicao?formatBRL(parseValor(itemEmEdicao.valorSemIPI)):''}" disabled></div>
-            <button class="btn small" onclick="adicionarItemPedido('${p.id}')">${itemEmEdicao?'Salvar edição':'Adicionar'}</button>
+            ${isEngenharia() && !itemEmEdicao ? '<div class="detail-sub">Conta de Engenharia não lança item novo — abra um item existente em "editar" pra ajustar a engenharia dele.</div>' : `<button class="btn small" onclick="adicionarItemPedido('${p.id}')">${itemEmEdicao?'Salvar engenharia do item':'Adicionar'}</button>`}
           </div>
           <div class="ultima-venda-hint" id="d-item-ultima-venda" style="display:none;"></div>
           <div class="grid2" style="margin-top:8px;">
             <div class="field"><label>Liga (deste item)</label><input id="d-item-liga" value="${itemEmEdicao?.liga||''}"></div>
-            <div class="field"><label>Data de entrega (deste item) *</label><input type="date" id="d-item-dataentrega" value="${itemEmEdicao?.dataEntrega||''}"></div>
+            <div class="field"><label>Data de entrega (deste item) *</label><input type="date" id="d-item-dataentrega" value="${itemEmEdicao?.dataEntrega||''}" ${isEngenharia()?'disabled':''}></div>
           </div>
           <div class="field full" style="margin-top:8px;"><label>Descrição do item (usada no resumo do pedido)</label><input id="d-item-descricao" value="${itemEmEdicao?.descricao||''}"></div>
 
@@ -7191,6 +7250,10 @@ async function finalizarAdicionarItemPedido(id){
   const p = pedidos.find(x=>x.id===id);
   const editandoIdx = (itemPedidoEditandoPedidoId === id) ? itemPedidoEditandoIdx : null;
   const itemEmEdicao = (editandoIdx != null) ? (p.itens||[])[editandoIdx] : null;
+  if(!itemEmEdicao && isEngenharia()){
+    showToast('Conta de Engenharia não lança item novo — só ajusta a engenharia de um item já lançado.');
+    return;
+  }
   const codigo = val('d-item-codigo');
   const quantidade = val('d-item-qtd');
   const valorSemIPI = val('d-item-valor');
@@ -7222,6 +7285,19 @@ async function finalizarAdicionarItemPedido(id){
     item.valor_sem_ipi = parseValor(itemEmEdicao.valorSemIPI);
     item.peso = itemEmEdicao.peso || null;
     item.valor_kg_unit = itemEmEdicao.valorKgUnit || null;
+  }
+  // Versão 6.7 — conta de Engenharia: mesmo raciocínio acima, mas valendo pra
+  // TODO campo comercial/produção do item. Os campos já ficam desabilitados
+  // na tela; isto aqui garante que, mesmo se alguém forçar pelo devtools, o
+  // que vai pro banco é o valor original (e, se ainda assim passar, o gatilho
+  // protect_itens_engenharia recusa — ver migracao_6_7.sql).
+  if(itemEmEdicao && isEngenharia()){
+    item.codigo = itemEmEdicao.codigo || null;
+    item.quantidade = itemEmEdicao.quantidade || null;
+    item.valor_sem_ipi = parseValor(itemEmEdicao.valorSemIPI);
+    item.peso = itemEmEdicao.peso || null;
+    item.valor_kg_unit = itemEmEdicao.valorKgUnit || null;
+    item.data_entrega = itemEmEdicao.dataEntrega || null;
   }
   if(itemEmEdicao){
     // fotos de desenvolvimento novas (se houver) só podem ser enviadas
@@ -9909,7 +9985,7 @@ function contagemInstrucoes(){
     aFazer: lista.filter(i=> i.situacao !== 'feita').length
   };
 }
-function podeMarcarInstrucao(){ return temPermissao('marcar_instrucao_processo'); }
+function podeMarcarInstrucao(){ return temPermissao('marcar_instrucao_processo'); } // Engenharia e admin sempre; os demais, só com a permissão
 
 // ════════════════════════════════════════════════════════════════════════
 // CADASTRO DE REPRESENTANTES (Versão 6.4)
