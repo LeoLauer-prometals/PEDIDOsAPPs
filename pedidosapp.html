@@ -12,6 +12,11 @@
     var temaSalvo = localStorage.getItem('pa_tema');
     if(temaSalvo === 'light') document.documentElement.setAttribute('data-theme', 'light');
   }catch(e){}
+  // Versão 6.9: o link de "esqueci minha senha" chega com os dados na parte
+  // do endereço depois do "#". O cliente do Supabase lê e LIMPA essa parte
+  // assim que é criado, então ela é guardada aqui, antes de tudo, pra dar
+  // tempo de reconhecer que a pessoa veio pra trocar a senha.
+  try{ window.__hashInicial = window.location.hash || ''; }catch(e){ window.__hashInicial = ''; }
 </script>
 
 <!-- PWA: instalação como app no celular (Android/Chrome e iPhone/Safari) -->
@@ -210,6 +215,17 @@
   .grupo-abas.secundaria .grupo-aba.active{ background:var(--accent-soft); border-color:var(--accent); color:var(--accent); }
   /* o par DISCOS/FUNDIDOS do cadastro de itens entra na mesma linha de
      pílulas (mantém a classe antiga, então o JS dele não mudou) */
+  /* Versão 6.8 — cartão de perfil em Configurações: a tabela de permissões
+     começa fechada, pra lista de contas caber na tela. O cabeçalho inteiro
+     funciona como botão de abrir/fechar. */
+  .perfil-cabecalho.clicavel{ cursor:pointer; }
+  .perfil-toggle{
+    display:inline-flex; align-items:center; gap:7px; margin-top:6px;
+    font-size:11.5px; font-weight:700; color:var(--accent); user-select:none;
+  }
+  .perfil-toggle .seta{ transition:transform .15s ease; display:inline-flex; }
+  .perfil-toggle .seta.aberta{ transform:rotate(90deg); }
+  .perfil-resumo{ font-size:11.5px; color:var(--text-muted); font-weight:600; }
   .grupo-abas.secundaria .cad-tipo-btn{ flex:0 0 auto; padding:6px 14px; border-radius:999px; font-size:12px; background:transparent; letter-spacing:0.2px; }
   .breadcrumb .sep{ opacity:0.45; }
   .breadcrumb .atual{ color:var(--text); font-weight:700; }
@@ -365,6 +381,14 @@
     border-radius:20px; padding:3px 11px; font-size:10px; text-transform:uppercase; font-weight:700; letter-spacing:0.3px;
   }
   .note-flag{color:var(--erro); font-size:11px; font-weight:700;}
+  /* Versão 6.9: "x" é a classe dos textos clicáveis espalhados pelo app
+     (desfazer, cancelar edição, tirar da lista, esqueci minha senha...).
+     Até aqui cada lugar dava um estilo próprio pra ela, e nos lugares novos
+     ela saía sem cara de link — agora tem um padrão. Os pontos que já
+     tinham regra própria (nota/foto, em vermelho) continuam valendo, porque
+     são seletores mais específicos. */
+  .x{ color:var(--accent); cursor:pointer; font-weight:700; }
+  .x:hover{ text-decoration:underline; }
   .empty{color:var(--text-muted); font-size:13px; padding:36px 0; text-align:center;}
   .toolbar{display:flex; gap:12px; align-items:center; margin-bottom:18px; flex-wrap:wrap;}
   .toolbar input[type=text]{flex:1; min-width:220px;}
@@ -838,13 +862,41 @@
       <div class="marca-rodape">Acesso restrito aos colaboradores da Prometals.</div>
     </div>
     <div class="login-form">
-      <h1>Entrar</h1>
-      <div class="subhead">Use seu e-mail corporativo e a senha cadastrada.</div>
-      <div class="field"><label>E-mail</label><input type="email" id="login-email" autocomplete="username" placeholder="nome@prometals.co"></div>
-      <div class="field"><label>Senha</label><input type="password" id="login-senha" autocomplete="current-password" placeholder="••••••••"></div>
-      <button class="btn" id="login-btn" onclick="fazerLogin()">Entrar</button>
-      <div class="login-erro" id="login-erro"></div>
-      <div class="detail-sub" style="margin-top:18px;">Esqueceu a senha ou precisa de acesso? Fale com o administrativo.</div>
+      <!-- Versão 6.9 — três telas no mesmo card: entrar, pedir o link de
+           recuperação e definir a senha nova (quando a pessoa chega pelo
+           link do e-mail). -->
+      <div id="login-bloco-entrar">
+        <h1>Entrar</h1>
+        <div class="subhead">Use seu e-mail corporativo e a senha cadastrada.</div>
+        <div class="field"><label>E-mail</label><input type="email" id="login-email" autocomplete="username" placeholder="nome@prometals.co"></div>
+        <div class="field"><label>Senha</label><input type="password" id="login-senha" autocomplete="current-password" placeholder="••••••••"></div>
+        <button class="btn" id="login-btn" onclick="fazerLogin()">Entrar</button>
+        <div class="login-erro" id="login-erro"></div>
+        <div class="detail-sub" style="margin-top:18px;">
+          <span class="x" onclick="mostrarTelaLogin('recuperar')">Esqueci minha senha</span>
+          &nbsp;·&nbsp; Precisa de acesso? Fale com o administrativo.
+        </div>
+      </div>
+
+      <div id="login-bloco-recuperar" style="display:none;">
+        <h1>Recuperar senha</h1>
+        <div class="subhead">Informe o e-mail da sua conta. Você vai receber um link pra criar uma senha nova.</div>
+        <div class="field"><label>E-mail</label><input type="email" id="recuperar-email" autocomplete="username" placeholder="nome@prometals.co"></div>
+        <button class="btn" id="recuperar-btn" onclick="pedirRecuperacaoSenha()">Enviar link por e-mail</button>
+        <div class="login-erro" id="recuperar-erro"></div>
+        <div class="detail-sub" id="recuperar-ok" style="margin-top:12px; display:none; color:var(--ok);"></div>
+        <div class="detail-sub" style="margin-top:18px;"><span class="x" onclick="mostrarTelaLogin('entrar')">Voltar para o login</span></div>
+      </div>
+
+      <div id="login-bloco-nova-senha" style="display:none;">
+        <h1>Criar nova senha</h1>
+        <div class="subhead" id="nova-senha-sub">Escolha a senha que você vai usar a partir de agora.</div>
+        <div class="field"><label>Nova senha</label><input type="password" id="nova-senha" autocomplete="new-password" placeholder="Mínimo 6 caracteres"></div>
+        <div class="field"><label>Repita a nova senha</label><input type="password" id="nova-senha-confirma" autocomplete="new-password" placeholder="••••••••"></div>
+        <button class="btn" id="nova-senha-btn" onclick="salvarNovaSenhaRecuperacao()">Salvar nova senha</button>
+        <div class="login-erro" id="nova-senha-erro"></div>
+        <div class="detail-sub" style="margin-top:18px;"><span class="x" onclick="mostrarTelaLogin('entrar')">Voltar para o login</span></div>
+      </div>
     </div>
   </div>
 </div>
@@ -1890,7 +1942,7 @@
 
         <div class="panel">
           <h2 class="secao">Contas e permissões</h2>
-          <div class="detail-sub" style="margin-bottom:10px;">Cada pessoa pode ter permissões próprias. As que vêm <strong>desmarcadas</strong> são exclusivas do admin até você liberar (cancelar pedido, finalizar pedido, remover nota/documento e ver as vendas de todos os vendedores). As que vêm <strong>marcadas</strong> já valem pra todo mundo e podem ser tiradas de alguém (alterar cadastro de clientes, alterar cadastro de itens e editar valor de item já lançado). Contas <strong>Visualizador(a)</strong> têm uma lista própria aqui embaixo: em vez de ações, você escolhe o que elas enxergam.</div>
+          <div class="detail-sub" style="margin-bottom:10px;">Cada pessoa pode ter permissões próprias. As que vêm <strong>desmarcadas</strong> são exclusivas do admin até você liberar (cancelar pedido, finalizar pedido, remover nota/documento e ver as vendas de todos os vendedores). As que vêm <strong>marcadas</strong> já valem pra todo mundo e podem ser tiradas de alguém (alterar cadastro de clientes, alterar cadastro de itens e editar valor de item já lançado). Contas <strong>Visualizador(a)</strong> e <strong>Engenharia</strong> têm uma lista própria: em vez de ações, você escolhe o que elas enxergam. Clique no nome de cada pessoa pra abrir ou fechar as permissões dela.</div>
           <div id="cfg-perfis-lista"></div>
         </div>
       </div>
@@ -1936,7 +1988,7 @@
    ═══════════════════════════════════════════════════════════════ */
 // Versão exibida discretamente na barra lateral (ver #brand-version) — só
 // precisa trocar aqui quando lançar uma atualização nova.
-const APP_VERSION = '6.7';
+const APP_VERSION = '6.9';
 const SUPABASE_URL = 'https://chcckzziyrvdyjyxncgv.supabase.co';
 const SUPABASE_ANON_KEY = 'sb_publishable_3DRYi8H-u1HZHpaILRTGFg_rUw4WznA';
 const ANEXOS_BUCKET = 'anexos-pedidos';
@@ -2257,7 +2309,7 @@ async function fazerLogout(){
   document.getElementById('shell').classList.add('shell-hidden');
   const loadingEl = document.getElementById('loading-screen');
   if(loadingEl) loadingEl.classList.remove('show');
-  document.getElementById('login-screen').style.display = 'flex';
+  mostrarTelaLogin('entrar');
   document.getElementById('login-email').value = '';
   document.getElementById('login-senha').value = '';
 }
@@ -2305,12 +2357,129 @@ async function iniciarSessao(user){
     document.getElementById('shell').classList.remove('shell-hidden');
   }
 }
+// ════════════════════════════════════════════════════════════════════════
+// ESQUECI MINHA SENHA (Versão 6.9)
+//
+// Usa a recuperação de senha do próprio Supabase Auth: o app pede o envio,
+// o Supabase manda o e-mail com um link, e a pessoa volta pro app por esse
+// link já autenticada só pra trocar a senha. Nenhuma senha passa por aqui —
+// o app nunca vê a senha antiga nem consegue ler a nova de ninguém.
+//
+// Pra funcionar, o endereço do app precisa estar liberado no painel do
+// Supabase (Authentication → URL Configuration → Site URL / Redirect URLs).
+// Ver o passo a passo em recuperacao-de-senha.md.
+// ════════════════════════════════════════════════════════════════════════
+function mostrarTelaLogin(modo){
+  const blocos = { entrar: 'login-bloco-entrar', recuperar: 'login-bloco-recuperar', 'nova-senha': 'login-bloco-nova-senha' };
+  Object.keys(blocos).forEach(k=>{
+    const el = document.getElementById(blocos[k]);
+    if(el) el.style.display = (k === modo) ? '' : 'none';
+  });
+  const telaLogin = document.getElementById('login-screen');
+  if(telaLogin) telaLogin.style.display = 'flex';
+  if(modo === 'recuperar'){
+    const campo = document.getElementById('recuperar-email');
+    const jaDigitado = (document.getElementById('login-email')?.value || '').trim();
+    if(campo && jaDigitado && !campo.value) campo.value = jaDigitado;
+    if(campo) campo.focus();
+  }
+  if(modo === 'nova-senha'){ document.getElementById('nova-senha')?.focus(); }
+}
+// Endereço pra onde o link do e-mail traz a pessoa de volta: a própria
+// página do app, sem parâmetros.
+function enderecoDeRetornoApp(){
+  return window.location.origin + window.location.pathname;
+}
+async function pedirRecuperacaoSenha(){
+  const email = (document.getElementById('recuperar-email').value || '').trim();
+  const erroEl = document.getElementById('recuperar-erro');
+  const okEl = document.getElementById('recuperar-ok');
+  erroEl.textContent = ''; okEl.style.display = 'none';
+  if(!email){ erroEl.textContent = 'Informe o e-mail da sua conta.'; return; }
+  const btn = document.getElementById('recuperar-btn');
+  btn.disabled = true; btn.textContent = 'Enviando...';
+  const { error } = await sb.auth.resetPasswordForEmail(email, { redirectTo: enderecoDeRetornoApp() });
+  btn.disabled = false; btn.textContent = 'Enviar link por e-mail';
+  if(error){
+    console.error('Erro ao pedir recuperação de senha:', error);
+    // Erro de limite do Supabase (muitos pedidos seguidos) tem mensagem
+    // própria; o resto cai no texto genérico.
+    erroEl.textContent = /rate|limit|seconds/i.test(error.message || '')
+      ? 'Muitas tentativas seguidas. Espere alguns minutos e tente de novo.'
+      : 'Não consegui enviar agora. Tente de novo em instantes ou fale com o administrativo.';
+    return;
+  }
+  // De propósito não dizemos se o e-mail existe ou não — assim ninguém
+  // descobre quais e-mails têm conta no sistema.
+  okEl.style.display = '';
+  okEl.textContent = 'Se esse e-mail tiver uma conta aqui, o link chega em alguns minutos. Confira também a caixa de spam.';
+}
+async function salvarNovaSenhaRecuperacao(){
+  const senha = document.getElementById('nova-senha').value;
+  const confirma = document.getElementById('nova-senha-confirma').value;
+  const erroEl = document.getElementById('nova-senha-erro');
+  erroEl.textContent = '';
+  if(!senha || senha.length < 6){ erroEl.textContent = 'A senha precisa ter pelo menos 6 caracteres.'; return; }
+  if(senha !== confirma){ erroEl.textContent = 'As duas senhas não são iguais.'; return; }
+  const btn = document.getElementById('nova-senha-btn');
+  btn.disabled = true; btn.textContent = 'Salvando...';
+  const { error } = await sb.auth.updateUser({ password: senha });
+  btn.disabled = false; btn.textContent = 'Salvar nova senha';
+  if(error){
+    console.error('Erro ao salvar nova senha:', error);
+    erroEl.textContent = /expired|invalid|session/i.test(error.message || '')
+      ? 'Esse link já expirou. Peça um novo em "Esqueci minha senha".'
+      : ('Não consegui salvar a senha: ' + (error.message || 'erro desconhecido'));
+    return;
+  }
+  await sb.auth.signOut();
+  document.getElementById('nova-senha').value = '';
+  document.getElementById('nova-senha-confirma').value = '';
+  mostrarTelaLogin('entrar');
+  document.getElementById('login-erro').textContent = '';
+  showToast('Senha alterada — entre com a senha nova.');
+}
+// Lê o que veio no endereço (guardado antes do Supabase limpar, ver script
+// no <head>): link de recuperação válido, ou link já usado/expirado.
+function dadosDoLinkDeEmail(){
+  const bruto = (window.__hashInicial || '').replace(/^#/, '');
+  if(!bruto) return {};
+  const params = new URLSearchParams(bruto);
+  return {
+    recuperacao: params.get('type') === 'recovery',
+    erro: params.get('error_description') || params.get('error') || ''
+  };
+}
+
 async function checarSessaoExistente(){
+  // Versão 6.9: quem chega pelo link de "esqueci minha senha" entra com uma
+  // sessão temporária, só pra trocar a senha — então NÃO pode cair direto no
+  // app; vai pra tela de criar senha nova.
+  const link = dadosDoLinkDeEmail();
+  if(link.erro){
+    mostrarTelaLogin('recuperar');
+    document.getElementById('recuperar-erro').textContent = /expired/i.test(link.erro)
+      ? 'Esse link já expirou. Peça um novo aqui embaixo.'
+      : 'Não deu pra usar esse link. Peça um novo aqui embaixo.';
+    return;
+  }
+  if(link.recuperacao){
+    mostrarTelaLogin('nova-senha');
+    return;
+  }
   const { data } = await sb.auth.getSession();
   if(data && data.session && data.session.user){
     await iniciarSessao(data.session.user);
   }
 }
+// Rede de segurança: se o Supabase avisar da recuperação depois do
+// carregamento (ordem de eventos pode variar), a tela certa aparece do mesmo
+// jeito — desde que a pessoa ainda não esteja usando o app.
+try{
+  sb.auth.onAuthStateChange((evento)=>{
+    if(evento === 'PASSWORD_RECOVERY' && !currentUser) mostrarTelaLogin('nova-senha');
+  });
+}catch(e){ console.warn('onAuthStateChange indisponível:', e); }
 
 /* ═══════════════════════════════════════════════════════════════
    CONFIGURAÇÕES — Versão 5.3 ("ideias pro HTML comercial"): perfil
@@ -2439,6 +2608,7 @@ async function salvarFotoPerfil(){
 // feito ou não instrução de processo da peça".
 function celulaInstrucaoCadastro(codigo){
   const ip = instrucaoDoCodigo(codigo);
+  if(ip && ip.situacao === 'removida') return '<span class="chip pendente">fora da lista</span>';
   if(ip){
     const quando = ip.feitaEm ? formatarDataBR(String(ip.feitaEm).slice(0,10)) : '';
     return `<span class="chip total">IP feita</span>${quando?`<div class="detail-sub" style="margin:3px 0 0;">${quando}</div>`:''}`;
@@ -2457,6 +2627,11 @@ function setFiltroEngenharia(filtro){
   renderEngenharia();
 }
 function chipSituacaoIP(info){
+  if(info.situacao === 'removida'){
+    const quando = info.feitaEm ? formatarDataBR(String(info.feitaEm).slice(0,10)) : '';
+    const quem = info.feitaPorNome ? (' por ' + escHtml(info.feitaPorNome)) : '';
+    return `<span class="chip pendente">fora da lista</span><div class="detail-sub" style="margin:3px 0 0;">${quando}${quem}</div>`;
+  }
   if(info.situacao === 'feita'){
     const quando = info.feitaEm ? formatarDataBR(String(info.feitaEm).slice(0,10)) : '';
     const quem = info.feitaPorNome ? (' por ' + escHtml(info.feitaPorNome)) : '';
@@ -2483,7 +2658,8 @@ function renderEngenharia(){
 
   const busca = (document.getElementById('busca-engenharia')?.value || '').toLowerCase().trim();
   let visiveis = lista.filter(info=>{
-    if(filtroEngenharia === 'afazer' && info.situacao === 'feita') return false;
+    // peça tirada da lista só reaparece em "Todas" (pra dar pra restaurar)
+    if(filtroEngenharia === 'afazer' && info.situacao !== 'pendente' && info.situacao !== 'atrasada') return false;
     if(filtroEngenharia === 'atrasadas' && info.situacao !== 'atrasada') return false;
     if(filtroEngenharia === 'feitas' && info.situacao !== 'feita') return false;
     if(!busca) return true;
@@ -2502,14 +2678,15 @@ function renderEngenharia(){
       : escHtml(info.pedidos[0] || '-');
     const prazo = prazoInstrucaoDias(info) + ' dias' + (info.desenvolvimento ? ' <span class="chip tag-desenvolvimento">desenvolvimento</span>' : '');
     let acao = '';
-    if(info.situacao === 'feita'){
-      acao = isAdmin()
-        ? `<span class="x" onclick="desfazerInstrucaoProcesso('${jsAttr(info.codigo)}')">desfazer</span>`
+    if(info.situacao === 'feita' || info.situacao === 'removida'){
+      acao = podeRemoverInstrucao()
+        ? `<span class="x" onclick="desfazerInstrucaoProcesso('${jsAttr(info.codigo)}')">${info.situacao === 'removida' ? 'restaurar' : 'desfazer'}</span>`
         : '<span class="detail-sub">—</span>';
-    } else if(podeMarcar){
-      acao = `<button type="button" class="btn small" onclick="marcarInstrucaoProcesso('${jsAttr(info.codigo)}')"><span class="ico" data-icone="check" style="width:13px;height:13px;margin-right:6px;"></span>Marcar feita</button>`;
     } else {
-      acao = '<span class="detail-sub">sem permissão</span>';
+      const botoes = [];
+      if(podeMarcar) botoes.push(`<button type="button" class="btn small" onclick="marcarInstrucaoProcesso('${jsAttr(info.codigo)}')"><span class="ico" data-icone="check" style="width:13px;height:13px;margin-right:6px;"></span>Marcar feita</button>`);
+      if(podeRemoverInstrucao()) botoes.push(`<span class="x" onclick="removerDaListaInstrucao('${jsAttr(info.codigo)}')">tirar da lista</span>`);
+      acao = botoes.length ? botoes.join(' ') : '<span class="detail-sub">sem permissão</span>';
     }
     return `
       <tr>
@@ -2530,14 +2707,22 @@ async function marcarInstrucaoProcesso(codigo){
   if(!podeMarcarInstrucao()){ showToast('Você não tem permissão pra marcar instrução de processo.'); return; }
   const limpo = String(codigo || '').trim();
   if(!limpo) return;
-  if(instrucaoDoCodigo(limpo)) { renderEngenharia(); return; } // já estava marcada
+  const existente = instrucaoDoCodigo(limpo);
+  if(existente && existente.situacao === 'feita'){ renderEngenharia(); return; } // já estava marcada
   const payload = {
     codigo: limpo,
+    situacao: 'feita',
+    feita_em: new Date().toISOString(),
     feita_por: currentUser ? currentUser.id : null,
     feita_por_nome: (currentProfile && (currentProfile.nome || currentProfile.vendedor_nome)) || ''
   };
-  const { data, error } = await sb.from('instrucoes_processo').insert(payload).select().single();
+  // Se a peça tinha sido tirada da lista, a linha dela é reaproveitada (o
+  // código é único na tabela) em vez de criar outra.
+  const { data, error } = existente
+    ? await sb.from('instrucoes_processo').update(payload).eq('id', existente.id).select().single()
+    : await sb.from('instrucoes_processo').insert(payload).select().single();
   if(error){ mostrarErroSupabase('Erro ao marcar instrução de processo', error); return; }
+  if(existente) instrucoesProcesso = instrucoesProcesso.filter(i=> i.id !== existente.id);
   instrucoesProcesso.push(mapInstrucaoRow(data));
   showToast('Instrução de processo de ' + limpo + ' marcada como feita.');
   renderEngenharia();
@@ -2545,11 +2730,39 @@ async function marcarInstrucaoProcesso(codigo){
   renderCadastroFundidos();
   renderPainel();
 }
+// Versão 6.8 (pedido do usuário): tirar a peça da lista da Engenharia — pra
+// quando entrou errada, está repetida ou não precisa de instrução. O pedido e
+// o item NÃO são tocados; fica registrado quem tirou, aparece em "Todas" e dá
+// pra restaurar.
+async function removerDaListaInstrucao(codigo){
+  if(!podeRemoverInstrucao()){ showToast('Só admin e Engenharia podem tirar peças da lista.'); return; }
+  const limpo = String(codigo || '').trim();
+  if(!limpo) return;
+  const existente = instrucaoDoCodigo(limpo);
+  if(existente && existente.situacao === 'removida'){ renderEngenharia(); return; }
+  if(!confirmarAcaoDupla('remover-ip-' + normCodigo(limpo), 'Clique em "tirar da lista" de novo pra confirmar — a peça sai da lista de instruções (o pedido e o item continuam como estão).')) return;
+  const payload = {
+    codigo: limpo,
+    situacao: 'removida',
+    feita_em: new Date().toISOString(),
+    feita_por: currentUser ? currentUser.id : null,
+    feita_por_nome: (currentProfile && (currentProfile.nome || currentProfile.vendedor_nome)) || ''
+  };
+  const { data, error } = existente
+    ? await sb.from('instrucoes_processo').update(payload).eq('id', existente.id).select().single()
+    : await sb.from('instrucoes_processo').insert(payload).select().single();
+  if(error){ mostrarErroSupabase('Erro ao tirar a peça da lista', error); return; }
+  if(existente) instrucoesProcesso = instrucoesProcesso.filter(i=> i.id !== existente.id);
+  instrucoesProcesso.push(mapInstrucaoRow(data));
+  showToast(limpo + ' saiu da lista de instruções de processo.');
+  renderEngenharia(); renderCadastroDiscos(); renderCadastroFundidos(); renderPainel();
+}
 async function desfazerInstrucaoProcesso(codigo){
-  if(!isAdmin()){ showToast('Só admin pode desfazer.'); return; }
+  if(!podeRemoverInstrucao()){ showToast('Só admin e Engenharia podem desfazer.'); return; }
   const ip = instrucaoDoCodigo(codigo);
   if(!ip) return;
-  if(!confirmarAcaoDupla('desfazer-ip-' + ip.id, 'Clique em "desfazer" de novo pra confirmar — a peça volta pra lista de pendentes.')) return;
+  const rotulo = ip.situacao === 'removida' ? 'restaurar' : 'desfazer';
+  if(!confirmarAcaoDupla('desfazer-ip-' + ip.id, 'Clique em "' + rotulo + '" de novo pra confirmar — a peça volta pra lista de pendentes.')) return;
   const { error } = await sb.from('instrucoes_processo').delete().eq('id', ip.id);
   if(error){ mostrarErroSupabase('Erro ao desfazer', error); return; }
   instrucoesProcesso = instrucoesProcesso.filter(i=> i.id !== ip.id);
@@ -2566,6 +2779,14 @@ async function carregarPerfisAdmin(){
   const { data, error } = await sb.from('profiles').select('*').order('nome');
   if(error){ console.error(error); return; }
   todosPerfis = data || [];
+  renderPerfisAdmin();
+}
+// Quais cartões estão abertos (por id de perfil). Fica fora do render pra
+// não fechar tudo a cada atualização da lista.
+let perfisAbertos = new Set();
+function togglePerfilPermissoes(perfilId){
+  if(perfisAbertos.has(perfilId)) perfisAbertos.delete(perfilId);
+  else perfisAbertos.add(perfilId);
   renderPerfisAdmin();
 }
 function renderPerfisAdmin(){
@@ -2599,12 +2820,32 @@ function renderPerfisAdmin(){
         <td class="perm-check"><input type="checkbox" ${ligado?'checked':''} onchange="togglePermissaoPerfil('${perfil.id}', '${v.chave}', this.checked)"></td>
       </tr>`;
     }).join('');
+    // Resumo mostrado com o cartão fechado, pra dar pra ler a situação da
+    // conta sem precisar abrir.
+    const aberto = perfisAbertos.has(perfil.id);
+    let resumo;
+    if(perfil.papel === 'admin'){
+      resumo = 'acesso completo';
+    } else if(perfil.papel === 'visualizador' || perfil.papel === 'engenharia'){
+      const veem = VISUALIZADOR_CATALOGO.filter(v=> permissoes[v.chave] !== false).length;
+      resumo = `vê ${veem} de ${VISUALIZADOR_CATALOGO.length} áreas` + (perfil.vendedor_nome ? ` · limitado a ${escHtml(perfil.vendedor_nome)}` : '');
+    } else {
+      const ligadas = PERMISSOES_CATALOGO.filter(pp=>{
+        const v = permissoes[pp.chave];
+        return v === true || (v !== false && pp.padraoLigado);
+      }).length;
+      resumo = `${ligadas} de ${PERMISSOES_CATALOGO.length} permissões liberadas`;
+    }
     return `
     <div class="perfil-card">
-      <div class="perfil-cabecalho">
+      <div class="perfil-cabecalho clicavel" onclick="if(!event.target.closest('select')) togglePerfilPermissoes('${perfil.id}')">
         <div>
           <div class="perfil-nome">${escHtml(perfil.nome || '(sem nome)')} ${perfil.id===currentUser.id?'<span class="cargo-badge">você</span>':''}</div>
           <div class="perfil-email">${escHtml(perfil.email || '')}</div>
+          <div class="perfil-toggle">
+            <span class="ico seta ${aberto?'aberta':''}" data-icone="seta" style="width:13px;height:13px;"></span>
+            ${aberto ? 'ocultar permissões' : 'ver permissões'} <span class="perfil-resumo">· ${resumo}</span>
+          </div>
         </div>
         <div style="display:flex; gap:10px; align-items:center;">
           <select onchange="salvarPapelPerfil('${perfil.id}', this.value)" ${perfil.id===currentUser.id?'disabled title="Você não pode alterar seu próprio papel."':''}>
@@ -2618,7 +2859,7 @@ function renderPerfisAdmin(){
           </select>
         </div>
       </div>
-      ${perfil.papel==='admin' ? '<div class="detail-sub" style="margin:0;">Administrativo já tem acesso completo — permissões abaixo não se aplicam.</div>' :
+      ${!aberto ? '' : perfil.papel==='admin' ? '<div class="detail-sub" style="margin:0;">Administrativo já tem acesso completo — permissões abaixo não se aplicam.</div>' :
         (perfil.papel==='visualizador' || perfil.papel==='engenharia') ? `
       <div class="detail-sub" style="margin:0 0 10px;">
         ${perfil.papel==='engenharia'
@@ -2637,6 +2878,7 @@ function renderPerfisAdmin(){
       </table>`}
     </div>`;
   }).join('');
+  aplicarIcones(wrap);
 }
 async function togglePermissaoPerfil(perfilId, chave, ligado){
   const perfil = todosPerfis.find(p=>p.id===perfilId);
@@ -4388,6 +4630,7 @@ const ICONES = {
   alerta: '<path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3Z"/><path d="M12 9v4"/><path d="M12 17h.01"/>',
   caminhao: '<path d="M14 18V6a2 2 0 0 0-2-2H4a2 2 0 0 0-2 2v11a1 1 0 0 0 1 1h2"/><path d="M15 18H9"/><path d="M19 18h2a1 1 0 0 0 1-1v-3.65a1 1 0 0 0-.22-.62l-3.48-4.35A1 1 0 0 0 17.52 8H14"/><circle cx="17" cy="18" r="2"/><circle cx="7" cy="18" r="2"/>',
   alvo: '<circle cx="12" cy="12" r="10"/><circle cx="12" cy="12" r="6"/><circle cx="12" cy="12" r="2"/>',
+  seta: '<polyline points="9 18 15 12 9 6"/>',
   prancheta: '<rect width="8" height="4" x="8" y="2" rx="1"/><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/><path d="M9 12h6"/><path d="M9 16h4"/>',
   predio: '<rect width="16" height="20" x="4" y="2" rx="2"/><path d="M9 22v-4h6v4"/><path d="M8 6h.01M16 6h.01M12 6h.01M12 10h.01M12 14h.01M16 10h.01M16 14h.01M8 10h.01M8 14h.01"/>',
   sol: '<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/>',
@@ -7317,6 +7560,10 @@ async function finalizarAdicionarItemPedido(id){
     const { error } = await sb.from('itens').update(item).eq('id', itemEmEdicao.dbId);
     if(error){ mostrarErroSupabase('Erro ao salvar a edição do item', error); return; }
     itemPedidoEditandoIdx = null;
+    // Código trocado por outro = mudou o que a produção vai fazer.
+    if(normCodigo(item.codigo) !== normCodigo(itemEmEdicao.codigo)){
+      await reabrirConfirmacaoProducao(p, 'o código do item mudou de "' + (itemEmEdicao.codigo || '-') + '" para "' + (item.codigo || '-') + '"');
+    }
     {
       // Diff campo a campo (histórico) — itemEmEdicao usa as chaves camelCase
       // do app, `item` usa as chaves snake_case do payload pro Supabase.
@@ -7337,6 +7584,8 @@ async function finalizarAdicionarItemPedido(id){
     const { data: itemInserido, error } = await sb.from('itens').insert(item).select().single();
     if(error){ mostrarErroSupabase('Erro ao adicionar item', error); return; }
     registrarHistorico(p.dbId, 'Item "' + (item.codigo||'-') + '" adicionado ao pedido (qtd ' + (item.quantidade||'-') + ', valor sem IPI ' + formatBRL(parseValor(item.valor_sem_ipi)) + ').');
+    // Item novo depois da confirmação: a produção também precisa reconfirmar.
+    await reabrirConfirmacaoProducao(p, 'o item "' + (item.codigo || '-') + '" foi adicionado');
     if(devFotosNovosFiles.length && itemInserido){
       const novasFotos = await uploadFotosDesenvolvimentoItem(itemInserido.id, devFotosNovosFiles, p.dbId);
       if(novasFotos.length){
@@ -8869,6 +9118,20 @@ function oferecerDownloadArquivosProducao(id){
   }, { textoSim: 'Baixar arquivos', textoNao: 'Agora não' });
 }
 
+// Versão 6.8 (pedido do usuário): "confirmar para produção" aparece em dois
+// momentos — quando o pedido entra (status 'novo', como sempre foi) e quando
+// o que vai ser produzido muda depois de já confirmado: troca do código de um
+// item ou entrada de um item novo. Nesses casos o pedido volta pra
+// "aguardando confirmação", porque a produção precisa olhar de novo.
+async function reabrirConfirmacaoProducao(p, motivo){
+  if(!p || p.cancelado || p.finalizado) return;
+  if(p.status !== 'producao') return; // já está aguardando confirmação
+  const { error } = await sb.from('pedidos').update({ status: 'novo', producao_confirmada_em: null }).eq('id', p.dbId);
+  if(error){ console.warn('Não consegui devolver o pedido pra confirmação de produção:', error.message || error); return; }
+  p.status = 'novo';
+  registrarHistorico(p.dbId, 'Pedido voltou para "aguardando confirmação de produção" — ' + motivo + '.');
+  showToast(p.id + ' voltou para "aguardando confirmação de produção".');
+}
 async function confirmarProducao(id){
   const p = pedidos.find(x=>x.id===id);
   if(!p) return;
@@ -9898,7 +10161,10 @@ let instrucoesProcesso = [];
 function mapInstrucaoRow(row){
   return {
     id: row.id, codigo: row.codigo, observacao: row.observacao || '',
-    feitaEm: row.feita_em, feitaPorNome: row.feita_por_nome || ''
+    feitaEm: row.feita_em, feitaPorNome: row.feita_por_nome || '',
+    // Versão 6.8: a linha diz POR QUE existe — 'feita' (instrução de processo
+    // feita) ou 'removida' (peça tirada da lista de propósito).
+    situacao: row.situacao === 'removida' ? 'removida' : 'feita'
   };
 }
 async function fetchInstrucoesProcesso(){
@@ -9963,15 +10229,16 @@ function itensParaInstrucaoProcesso(){
   });
   const lista = Array.from(mapa.values()).map(info=>{
     const ip = instrucaoDoCodigo(info.codigo);
-    info.feita = !!ip;
+    info.feita = !!ip && ip.situacao === 'feita';
+    info.removida = !!ip && ip.situacao === 'removida';
     info.feitaEm = ip ? ip.feitaEm : null;
     info.feitaPorNome = ip ? ip.feitaPorNome : '';
-    info.situacao = situacaoInstrucao(info);
+    info.situacao = info.removida ? 'removida' : situacaoInstrucao(info);
     info.dias = diasDesde(info.dataEntrada);
     return info;
   });
-  // atrasadas primeiro, depois pendentes mais antigas, feitas no fim
-  const ordem = { atrasada: 0, pendente: 1, feita: 2 };
+  // atrasadas primeiro, pendentes mais antigas depois, feitas e removidas no fim
+  const ordem = { atrasada: 0, pendente: 1, feita: 2, removida: 3 };
   lista.sort((a,b)=> (ordem[a.situacao] - ordem[b.situacao]) || String(a.dataEntrada).localeCompare(String(b.dataEntrada)));
   return lista;
 }
@@ -9982,10 +10249,14 @@ function contagemInstrucoes(){
     pendentes: lista.filter(i=> i.situacao === 'pendente').length,
     atrasadas: lista.filter(i=> i.situacao === 'atrasada').length,
     feitas: lista.filter(i=> i.situacao === 'feita').length,
-    aFazer: lista.filter(i=> i.situacao !== 'feita').length
+    removidas: lista.filter(i=> i.situacao === 'removida').length,
+    aFazer: lista.filter(i=> i.situacao === 'pendente' || i.situacao === 'atrasada').length
   };
 }
-function podeMarcarInstrucao(){ return temPermissao('marcar_instrucao_processo'); } // Engenharia e admin sempre; os demais, só com a permissão
+function podeMarcarInstrucao(){ return temPermissao('marcar_instrucao_processo'); }
+// Tirar uma peça da lista (ou desfazer uma marca) é mais sensível do que
+// marcar: restrito a admin e Engenharia — pedido do usuário.
+function podeRemoverInstrucao(){ return isAdmin() || isEngenharia(); } // Engenharia e admin sempre; os demais, só com a permissão
 
 // ════════════════════════════════════════════════════════════════════════
 // CADASTRO DE REPRESENTANTES (Versão 6.4)
