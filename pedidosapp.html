@@ -582,6 +582,53 @@
   }
   .item-engenharia-box .titulo{font-size:11px; font-weight:700; color:var(--text-muted); text-transform:uppercase; letter-spacing:0.4px; margin-bottom:9px;}
   .item-engenharia-box .codigo-completo-preview{font-size:12.5px; color:var(--accent); font-weight:700; margin-top:6px;}
+  /* Versao 7.0 (pedido do usuario): a caixa de engenharia do item nasce
+     MINIMIZADA. O cabecalho fica clicavel e o resto so aparece quando a caixa
+     ganha a classe "aberta" (ver toggleCaixaEngenharia). Feito em CSS puro pra
+     valer pra TODA caixa de engenharia do app, em qualquer tela, sem depender
+     de quem redesenhou. O !important e de proposito: alguns campos de dentro
+     tem display no proprio atributo style (ex. fotos de desenvolvimento). */
+  .item-engenharia-box:not(.aberta) > *:not(.titulo){display:none !important;}
+  .item-engenharia-box > .titulo{
+    cursor:pointer; user-select:none; display:flex; align-items:center; gap:7px; margin-bottom:0;
+  }
+  .item-engenharia-box.aberta > .titulo{margin-bottom:9px;}
+  .item-engenharia-box > .titulo::before{
+    content:'\25B8'; font-size:12px; color:var(--accent); display:inline-block; transition:transform .15s;
+  }
+  .item-engenharia-box.aberta > .titulo::before{transform:rotate(90deg);}
+  .item-engenharia-box > .titulo .eng-dica{
+    margin-left:auto; text-transform:none; letter-spacing:0; font-weight:600; color:var(--accent);
+  }
+  /* O texto da dica vem do CSS pra nunca ficar dessincronizado do estado
+     real da caixa (antes era escrito no HTML e, depois de um clique,
+     continuava dizendo "clique pra abrir" com a caixa aberta). */
+  .item-engenharia-box > .titulo .eng-dica::after{content:'clique pra abrir';}
+  .item-engenharia-box.aberta > .titulo .eng-dica::after{content:'clique pra minimizar';}
+  /* Versao 7.0: aviso de modelo em manutencao no app de Controle de Modelos. */
+  .aviso-manutencao{
+    display:flex; gap:9px; align-items:flex-start; margin:9px 0 2px; padding:10px 12px;
+    border-radius:9px; font-size:12.5px; line-height:1.45; font-weight:600;
+    background:rgba(234,179,8,.12); border:1px solid var(--accent); color:var(--text);
+  }
+  .aviso-manutencao .ponta{color:var(--accent); flex:0 0 auto; display:flex; align-items:center;}
+  .aviso-manutencao .ponta svg{
+    width:17px; height:17px; stroke:currentColor; fill:none; stroke-width:2;
+    stroke-linecap:round; stroke-linejoin:round;
+  }
+  .chip.manutencao{background:rgba(234,179,8,.16); border-color:var(--accent); color:var(--accent); font-weight:700;}
+  /* Versao 7.0 (pedido do usuario): dados do item dentro do card do pedido em
+     pares rotulo/valor, em colunas, em vez de uma linha corrida. */
+  .pic-dados{display:grid; grid-template-columns:repeat(auto-fit, minmax(116px, 1fr)); gap:8px 14px;}
+  .pic-dados .pic-dado{display:flex; flex-direction:column; gap:1px; min-width:0;}
+  .pic-dados .pic-rot{font-size:10px; font-weight:700; letter-spacing:.4px; text-transform:uppercase; color:var(--text-muted);}
+  .pic-dados .pic-val{font-size:12.5px; font-weight:600; color:var(--text); overflow-wrap:anywhere;}
+  .pic-eng{
+    padding-top:7px; border-top:1px dashed var(--border);
+    display:flex; flex-wrap:wrap; gap:4px 13px; font-size:11.5px; color:var(--text-muted);
+  }
+  .pic-eng b{color:var(--text); font-weight:600;}
+  .pic-eng .pic-eng-rot{font-weight:700; color:var(--text-muted); text-transform:uppercase; font-size:10px; letter-spacing:.4px;}
   .toast{
     position:fixed; bottom:24px; right:24px; background:var(--bg2); border:1px solid var(--accent);
     color:var(--text); padding:12px 19px; border-radius:10px; font-size:13px; z-index:20; opacity:0;
@@ -1015,6 +1062,7 @@
           <div class="field"><label>Valor sem IPI (total, calculado)</label><input id="f-item-valor" placeholder="R$" disabled></div>
           <button class="btn small" type="button" id="btn-adicionar-item-formulario" onclick="adicionarItemFormulario()">Adicionar item</button>
         </div>
+        <div id="f-item-aviso-modelo"></div>
         <div class="ultima-venda-hint" id="f-item-ultima-venda" style="display:none;"></div>
         <div class="grid2" style="margin-top:8px;">
           <div class="field"><label>Liga (deste item)</label><input id="f-item-liga"></div>
@@ -1023,15 +1071,15 @@
         <div class="field full" style="margin-top:8px;"><label>Descrição do item (usada no resumo do pedido)</label><input id="f-item-descricao" placeholder="ex: Disco de fricção 350mm"></div>
 
         <div class="item-engenharia-box" data-tipo="discos" id="f-item-engenharia-box">
-          <div class="titulo">Engenharia deste item</div>
+          <div class="titulo">Engenharia deste item <span class="eng-dica"></span></div>
           <div class="grid2">
-            <div class="field"><label>Polegada</label><input id="f-item-eng-polegada"></div>
-            <div class="field"><label>Montagem</label><input id="f-item-eng-montagem"></div>
-            <div class="field"><label>Código/modelo</label><input id="f-item-eng-codigomodelo"></div>
-            <div class="field"><label>Modelo do refinador</label><input id="f-item-eng-refinador"></div>
+            <div class="field"><label>Diâmetro (polegada)</label><input id="f-item-eng-polegada"></div>
+            <div class="field"><label>Variação (montagem)</label><input id="f-item-eng-montagem"></div>
+            <div class="field"><label>Código</label><input id="f-item-eng-codigomodelo"></div>
+            <div class="field"><label>Refinador</label><input id="f-item-eng-refinador"></div>
             <div class="field full"><label>Área refinadora</label><input id="f-item-eng-area" oninput="if(!itemFormularioDescricaoManual) document.getElementById('f-item-descricao').value=this.value;"></div>
-            <div class="field"><label>Qtd. segmentos por disco</label><input id="f-item-eng-qtdseg"></div>
-            <div class="field"><label>Discos por jogo</label><input id="f-item-eng-discosjogo"></div>
+            <div class="field"><label>Segm./disco</label><input id="f-item-eng-qtdseg"></div>
+            <div class="field"><label>Discos</label><input id="f-item-eng-discosjogo"></div>
             <div class="field"><label>Extensão</label>
               <select id="f-item-eng-extensao">
                 <option value="">Selecione</option>
@@ -1050,7 +1098,7 @@
         </div>
 
         <div class="item-engenharia-box" data-tipo="fundidos" id="f-item-fundido-box">
-          <div class="titulo">Modelo e tratamento deste item</div>
+          <div class="titulo">Modelo e tratamento deste item <span class="eng-dica"></span></div>
           <div class="grid2">
             <div class="field"><label>Modelo (isopor ou madeira)</label>
               <select id="f-item-fundido-materialmodelo"><option value="">Selecione</option><option>Madeira</option><option>Isopor</option></select>
@@ -1651,21 +1699,23 @@
       </div>
 
       <div id="cad-sub-discos">
-      <div class="subhead">Cadastro central de discos — o "Código do item" do pedido busca aqui. Código completo = (polegada)(montagem)(código/modelo)(extensão), ex. "20TF1171-1", montado automaticamente.</div>
+      <div class="subhead">Cadastro central de discos — o "Código do item" do pedido busca aqui. Código completo = (diâmetro)(variação)(código)(extensão), ex. "17TF2528-1", montado automaticamente. A coluna <strong>Situação</strong> e os dados técnicos de dentro do item vêm do Sistema Engenharia (Modelos Prometals — Lista comercial) e se atualizam sozinhos.</div>
 
       <div class="cadastro-toolbar">
-        <div class="field-busca"><input type="text" id="busca-cadastro-discos" placeholder="Buscar por código, polegada, montagem ou cliente..." oninput="renderCadastroDiscos()"></div>
+        <div class="field-busca"><input type="text" id="busca-cadastro-discos" placeholder="Buscar por código, diâmetro, variação, área, refinador, situação ou cliente..." oninput="renderCadastroDiscos()"></div>
         <button type="button" class="btn small so-cad-itens" onclick="abrirFormDisco()">+ Novo disco</button>
         <button type="button" class="btn small secondary so-cad-itens" onclick="document.getElementById('import-discos-arquivo').click()">Importar planilha</button>
         <input type="file" id="import-discos-arquivo" accept=".xlsx,.xls" style="display:none" onchange="importarDiscosArquivo(this.files[0])">
+        <button type="button" class="btn small secondary so-sync-eng" id="btn-sync-engenharia" onclick="sincronizarEngenhariaAgora()">Atualizar da engenharia</button>
       </div>
+      <div class="detail-sub" id="status-sync-engenharia" style="margin:-2px 0 8px;"></div>
       <div id="form-disco-wrap"></div>
       <div id="import-discos-relatorio"></div>
 
       <div class="detail-sub" style="margin-bottom:8px;" id="contagem-cadastro-discos"></div>
       <div class="cadastro-tabela-wrap">
         <table class="cadastro-tabela">
-          <thead><tr><th>Foto</th><th>Código completo</th><th>Instrução de processo</th><th>Polegada</th><th>Montagem</th><th>Código/modelo</th><th>Refinador</th><th>Área refinadora</th><th>Qtd. seg.</th><th>Discos/jogo</th><th>Extensão</th><th></th></tr></thead>
+          <thead><tr><th>Foto</th><th>Código completo</th><th>Instrução de processo</th><th>Diâmetro</th><th>Variação</th><th>Código</th><th>Área refinadora</th><th>Ext.</th><th>Situação</th><th></th></tr></thead>
           <tbody id="tbl-cadastro-discos"></tbody>
         </table>
       </div>
@@ -1988,7 +2038,7 @@
    ═══════════════════════════════════════════════════════════════ */
 // Versão exibida discretamente na barra lateral (ver #brand-version) — só
 // precisa trocar aqui quando lançar uma atualização nova.
-const APP_VERSION = '6.9';
+const APP_VERSION = '7.0';
 const SUPABASE_URL = 'https://chcckzziyrvdyjyxncgv.supabase.co';
 const SUPABASE_ANON_KEY = 'sb_publishable_3DRYi8H-u1HZHpaILRTGFg_rUw4WznA';
 const ANEXOS_BUCKET = 'anexos-pedidos';
@@ -3341,6 +3391,13 @@ function mapDiscoRow(row){
     quantidadeSegmentos: row.quantidade_segmentos, discosPorJogo: row.discos_por_jogo,
     extensao: row.extensao, codigoCompleto: row.codigo_completo,
     montagemGrupoOriginal: row.montagem_grupo_original, criadoEm: row.criado_em,
+    // Versao 7.0 — campos que vieram do Sistema Engenharia (migracao_7_0.sql).
+    // Em banco que ainda nao rodou a migracao essas colunas nao existem e
+    // chegam como undefined; o app trata como vazio e segue funcionando.
+    descRefinador: row.desc_refinador || null, setores: row.setores || null,
+    kmRev: row.km_rev || null, embalagem: row.embalagem || null,
+    pesoEmbalagem: row.peso_embalagem || null,
+    engModeloId: row.eng_modelo_id || null, fonte: row.fonte || null,
     fotoPath: row.foto_url || null, fotoNome: row.foto_nome || null,
     clientes: Array.isArray(row.clientes) ? row.clientes : [],
     // Desenho do item no cadastro (migracao_4_7.sql) — lista de {nome,path},
@@ -3374,6 +3431,177 @@ async function fetchDiscosCadastro(){
   const { data, error } = await sb.from('discos').select('*').order('codigo_completo', { ascending: true });
   if(error){ console.error('Erro ao carregar discos:', error); return []; }
   return (data||[]).map(mapDiscoRow);
+}
+
+// ==========================================================================
+// VERSAO 7.0 — LIGACAO COM O SISTEMA ENGENHARIA (Modelos Prometals)
+// ==========================================================================
+// De onde vem: a lista de modelos mora no Sistema Engenharia, num
+// Firebase/Firestore (colecao `eng_modelos`). Como o Firestore so responde
+// pra quem esta logado, o app de pedidos NAO fala com ele direto — isso
+// obrigaria a por uma senha da engenharia dentro deste HTML, que e publico.
+// Quem faz a ponte e a Edge Function `sincronizar-modelos-engenharia`, que
+// roda no servidor, guarda essa senha nos segredos do Supabase e deixa uma
+// copia na tabela `modelos_engenharia`. Aqui so lemos essa copia.
+//
+// UM MODELO DA ENGENHARIA = VARIOS CODIGOS DO COMERCIAL. La a variacao vem em
+// grupo ("F/T/TT/TF") e o codigo e so o miolo ("2528"); aqui cada montagem e
+// um codigo proprio (17F2528-1, 17T2528-1, 17TT2528-1, 17TF2528-1). O
+// desdobramento usa a MESMA `codigoCompletoDisco` da importacao da planilha,
+// pra o codigo montado bater exatamente com o que o cadastro ja tem.
+let modelosEngenharia = [];
+let engenhariaSync = null;
+// codigo completo (normalizado) -> modelo da engenharia
+let modeloPorCodigoCompleto = new Map();
+
+const MSG_MODELO_MANUTENCAO = 'modelo do item aparece em manutenção no aplicativo de controle de modelos - entrar em contato com a engenharia para poder prosseguir';
+
+function mapModeloEngRow(row){
+  return {
+    id: row.id, codigo: row.codigo, descricao: row.descricao,
+    diametro: row.diametro, variacao: row.variacao, extensao: row.extensao,
+    refinador: row.refinador, descRefinador: row.desc_refinador,
+    areaRefinadora: row.area_refinadora, setores: row.setores, kmRev: row.km_rev,
+    segmentos: row.segmentos, discos: row.discos, embalagem: row.embalagem,
+    pesoEmbalagem: row.peso_embalagem, ordem: row.ordem,
+    situacao: row.situacao || 'fora', posicao: row.posicao,
+    temDesenho: !!row.tem_desenho, desenhoNome: row.desenho_nome,
+    sincronizadoEm: row.sincronizado_em
+  };
+}
+// Enquanto a migracao_7_0.sql nao for rodada, estas duas devolvem null (com um
+// aviso no console) e o app segue inteiro, so sem o aviso de manutencao.
+async function fetchModelosEngenharia(){
+  try{
+    const { data, error } = await sb.from('modelos_engenharia').select('*');
+    if(error){ console.warn('Modelos da engenharia indisponiveis (rodou a migracao_7_0.sql?):', error.message || error); return null; }
+    return (data||[]).map(mapModeloEngRow);
+  }catch(e){ console.warn('Modelos da engenharia indisponiveis:', e); return null; }
+}
+async function fetchEngenhariaSync(){
+  try{
+    const { data, error } = await sb.from('engenharia_sync').select('*').eq('id', 1).maybeSingle();
+    if(error){ console.warn('Situacao do sincronismo indisponivel:', error.message || error); return null; }
+    return data || null;
+  }catch(e){ return null; }
+}
+// Monta o indice "codigo completo -> modelo", desdobrando a variacao em grupo.
+function indexarModelosEngenharia(){
+  modeloPorCodigoCompleto = new Map();
+  modelosEngenharia.forEach(m=>{
+    const grupo = String(m.variacao||'').trim();
+    const montagens = grupo.split('/').map(x=>x.trim()).filter(Boolean);
+    montagens.forEach(mont=>{
+      const cc = codigoCompletoDisco({ polegada: m.diametro, montagem: mont, codigoModelo: m.codigo, extensao: m.extensao });
+      if(cc) modeloPorCodigoCompleto.set(normCodigo(cc), m);
+    });
+  });
+}
+// Acha o modelo de um codigo de item. Primeiro pelo indice (serve pra codigo
+// digitado na mao, sem passar pelo cadastro); se nao achar, cai pro disco
+// cadastrado e no `eng_modelo_id` que o sincronismo gravou nele.
+function modeloEngenhariaDoCodigo(codigo){
+  const c = normCodigo(codigo);
+  if(!c) return null;
+  const direto = modeloPorCodigoCompleto.get(c);
+  if(direto) return direto;
+  const d = encontrarDiscoPorCodigo(codigo);
+  if(d && d.engModeloId) return modelosEngenharia.find(m=> m.id === d.engModeloId) || null;
+  return null;
+}
+function modeloEngenhariaDoDisco(d){
+  if(!d) return null;
+  if(d.engModeloId){
+    const m = modelosEngenharia.find(x=> x.id === d.engModeloId);
+    if(m) return m;
+  }
+  return modeloEngenhariaDoCodigo(d.codigoCompleto);
+}
+function emManutencao(modelo){ return !!modelo && modelo.situacao === 'manutencao'; }
+function codigoEmManutencao(codigo){ return emManutencao(modeloEngenhariaDoCodigo(codigo)); }
+function labelSituacaoModelo(sit){
+  return { disponivel:'Disponível', manutencao:'Em manutenção', fora:'Fora do estoque' }[sit] || '-';
+}
+// Chip de situacao pra tabela do cadastro de discos.
+function chipSituacaoModelo(modelo){
+  if(!modelo) return '<span class="detail-sub" style="margin:0;" title="Este código não foi encontrado na Lista comercial do Sistema Engenharia">sem modelo</span>';
+  const cls = modelo.situacao === 'manutencao' ? 'manutencao' : (modelo.situacao === 'disponivel' ? 'total' : 'item');
+  const pos = modelo.posicao ? (' ' + escHtml(modelo.posicao)) : '';
+  return '<span class="chip ' + cls + '" title="Situação no Controle de Modelos da engenharia">' + labelSituacaoModelo(modelo.situacao) + pos + '</span>';
+}
+// Aviso (sempre o texto exato que o usuario pediu) pra mostrar embaixo do
+// campo de codigo nos dois formularios de item.
+function htmlAvisoManutencao(){
+  return '<div class="aviso-manutencao"><span class="ponta" data-icone="alerta"></span><span>' + escHtml(MSG_MODELO_MANUTENCAO) + '</span></div>';
+}
+function atualizarAvisoManutencao(prefixo, codigo){
+  const el = document.getElementById(prefixo + '-aviso-modelo');
+  if(!el) return;
+  if(codigoEmManutencao(codigo)){ el.innerHTML = htmlAvisoManutencao(); aplicarIcones(el); }
+  else el.innerHTML = '';
+}
+// Caixa de engenharia minimizada/aberta (clique no cabecalho).
+function toggleCaixaEngenharia(el){
+  const box = el && el.closest ? el.closest('.item-engenharia-box') : null;
+  if(box) box.classList.toggle('aberta');
+}
+document.addEventListener('click', function(e){
+  const t = e.target && e.target.closest ? e.target.closest('.item-engenharia-box > .titulo') : null;
+  if(t) toggleCaixaEngenharia(t);
+});
+
+// Botao "Atualizar da engenharia" (admin e Engenharia). Chama a Edge Function,
+// que e quem tem permissao de escrever em `modelos_engenharia` e no cadastro.
+function podeSincronizarEngenharia(){ return !isVisualizador() && (isAdmin() || isEngenharia()); }
+let sincronizandoEngenharia = false;
+async function sincronizarEngenhariaAgora(){
+  if(sincronizandoEngenharia) return;
+  if(!podeSincronizarEngenharia()){ showToast('Só admin e Engenharia podem atualizar os modelos.'); return; }
+  sincronizandoEngenharia = true;
+  const btn = document.getElementById('btn-sync-engenharia');
+  if(btn){ btn.disabled = true; btn.textContent = 'Atualizando...'; }
+  try{
+    const { data, error } = await sb.functions.invoke('sincronizar-modelos-engenharia');
+    if(error){ console.error(error); showToast('Não consegui falar com a engenharia agora. Confira os segredos da function.'); }
+    else if(data && data.error){ showToast(data.error); }
+    else {
+      await recarregarCadastros();
+      renderCadastroDiscos();
+      render();
+      const n = (data && data.modelos) || 0;
+      const novos = (data && data.discos_novos) || 0;
+      showToast('Engenharia atualizada: ' + n + ' modelo(s), ' + novos + ' disco(s) novo(s) no cadastro.');
+    }
+  }catch(e){
+    console.error(e);
+    showToast('Erro ao atualizar os modelos da engenharia.');
+  } finally {
+    sincronizandoEngenharia = false;
+    const b = document.getElementById('btn-sync-engenharia');
+    if(b){ b.disabled = false; b.textContent = 'Atualizar da engenharia'; }
+    renderStatusSyncEngenharia();
+  }
+}
+function renderStatusSyncEngenharia(){
+  const el = document.getElementById('status-sync-engenharia');
+  if(!el) return;
+  if(!engenhariaSync || !engenhariaSync.rodou_em){
+    el.innerHTML = modelosEngenharia.length
+      ? ''
+      : 'Ligação com o Sistema Engenharia ainda não rodou — os modelos aparecem aqui depois do primeiro sincronismo.';
+    return;
+  }
+  const quando = new Date(engenhariaSync.rodou_em);
+  const qtdManut = modelosEngenharia.filter(m=> m.situacao === 'manutencao').length;
+  if(engenhariaSync.situacao === 'erro'){
+    el.innerHTML = '<span style="color:var(--erro); font-weight:700;">Última tentativa de sincronismo falhou</span> (' +
+      quando.toLocaleString('pt-BR') + ')' + (engenhariaSync.mensagem ? ' — ' + escHtml(engenhariaSync.mensagem) : '');
+    return;
+  }
+  el.innerHTML = 'Modelos da engenharia: <strong>' + modelosEngenharia.length + '</strong>' +
+    (qtdManut ? ' · <strong style="color:var(--accent);">' + qtdManut + ' em manutenção</strong>' : '') +
+    ' · atualizado em ' + quando.toLocaleString('pt-BR') +
+    (engenhariaSync.rodou_por_nome ? ' por ' + escHtml(engenhariaSync.rodou_por_nome) : '');
 }
 // ──────────────────────────────────────────────────────────────────────────
 // Cadastro de representantes (Versão 6.4) — tabela `representantes`.
@@ -3418,12 +3646,17 @@ function representantePorNome(nome){
 }
 
 async function recarregarCadastros(){
-  const [cli, dis, fun, reps, ips] = await Promise.all([
-    fetchClientesCadastro(), fetchDiscosCadastro(), fetchFundidosCadastro(), fetchRepresentantes(), fetchInstrucoesProcesso()
+  const [cli, dis, fun, reps, ips, mods, sync] = await Promise.all([
+    fetchClientesCadastro(), fetchDiscosCadastro(), fetchFundidosCadastro(), fetchRepresentantes(),
+    fetchInstrucoesProcesso(), fetchModelosEngenharia(), fetchEngenhariaSync()
   ]);
   clientesCadastro = cli; discosCadastro = dis; fundidosCadastro = fun;
   if(reps !== null){ representantesCadastro = reps; aplicarRepresentantesNasListas(); }
   if(ips !== null) instrucoesProcesso = ips;
+  // Versao 7.0 — copia dos modelos da engenharia + indice de codigos.
+  if(mods !== null) modelosEngenharia = mods;
+  if(sync !== null) engenhariaSync = sync;
+  indexarModelosEngenharia();
 }
 // Normaliza um código de item pra comparar (sem diferenciar maiúscula/
 // minúscula e ignorando espaço nas pontas) — mesma regra da trava de
@@ -3611,6 +3844,56 @@ function codigoCompletoDisco(d){
 }
 function labelExtensaoDisco(ext){
   return {1:'Não', 2:'Over Hang', 3:'Inner Hang'}[Number(ext)] || '-';
+}
+// ---- Versão 7.0: card do item do pedido ----------------------------------
+// O usuário pediu "as informações do item dentro do pedido mais claras": cada
+// dado passa a ter um rótulo próprio em cima do valor (`.pic-dados`), em vez
+// de uma linha corrida de "b + texto" que embolava tudo.
+function picDado(rotulo, valor){
+  if(valor == null || valor === '' || valor === '-') return '';
+  return '<div class="pic-dado"><span class="pic-rot">' + escHtml(rotulo) + '</span>' +
+         '<span class="pic-val">' + valor + '</span></div>';
+}
+// Linha de engenharia do item: o que vem do cadastro/do item + a situação do
+// molde no Controle de Modelos da engenharia. Só aparece se houver algo.
+function linhaEngenhariaItem(it){
+  if(!it) return '';
+  const partes = [];
+  if(it.discoPolegada) partes.push('<b>' + escHtml(it.discoPolegada) + '</b>');
+  if(it.discoMontagem) partes.push('<b>' + escHtml(it.discoMontagem) + '</b>');
+  if(it.discoCodigoModelo) partes.push('cód. ' + escHtml(it.discoCodigoModelo));
+  if(it.discoExtensao != null && it.discoExtensao !== '') partes.push('ext. ' + escHtml(labelExtensaoDisco(it.discoExtensao)));
+  if(it.discoRefinador) partes.push('refinador ' + escHtml(it.discoRefinador));
+  if(it.discoAreaRefinadora) partes.push('área ' + escHtml(it.discoAreaRefinadora));
+  if(it.discoQuantidadeSegmentos != null && it.discoQuantidadeSegmentos !== '') partes.push(escHtml(String(it.discoQuantidadeSegmentos)) + ' segm./disco');
+  if(it.discoDiscosPorJogo != null && it.discoDiscosPorJogo !== '') partes.push(escHtml(String(it.discoDiscosPorJogo)) + ' disco(s)/jogo');
+  if(it.parafusos) partes.push('parafusos ' + escHtml(it.parafusos));
+  if(it.fundidoMaterialModelo) partes.push('modelo <b>' + escHtml(it.fundidoMaterialModelo) + '</b>');
+  if(it.fundidoTratamento) partes.push('industrialização ' + escHtml(it.fundidoTratamento));
+  if(it.fundidoEntregaModelo) partes.push('entrega do modelo ' + escHtml(it.fundidoEntregaModelo));
+  const m = modeloEngenhariaDoCodigo(it.codigo);
+  if(m){
+    partes.push('modelo na engenharia <b>' + labelSituacaoModelo(m.situacao) + (m.posicao ? ' (' + escHtml(m.posicao) + ')' : '') + '</b>');
+  }
+  if(!partes.length) return '';
+  return '<div class="pic-eng"><span class="pic-eng-rot">Engenharia</span>' +
+         partes.map(x=> '<span>' + x + '</span>').join('') + '</div>';
+}
+// Chip vermelho/âmbar no cabeçalho do card quando o molde está em manutenção.
+function chipManutencaoItem(codigo){
+  if(!codigoEmManutencao(codigo)) return '';
+  return '<span class="chip manutencao" title="' + escHtml(MSG_MODELO_MANUTENCAO) + '">modelo em manutenção</span>';
+}
+// Aviso no alto da lista de itens quando algum item do pedido tem o molde em
+// manutenção — é o "entrar pedido do item e aparecer mensagem" que o usuário
+// pediu, com o texto exato.
+function avisoManutencaoDoPedido(p){
+  if(!p || p.tipo !== 'discos') return '';
+  const codigos = [...new Set((p.itens||[]).map(it=> it.codigo).filter(c=> codigoEmManutencao(c)))];
+  if(!codigos.length) return '';
+  return '<div class="aviso-manutencao" style="margin:0 0 12px;"><span class="ponta" data-icone="alerta"></span><span>' +
+    escHtml(MSG_MODELO_MANUTENCAO) + '<br><span style="font-weight:600; color:var(--text-muted);">Item(ns): ' +
+    codigos.map(c=> escHtml(c)).join(', ') + '</span></span></div>';
 }
 // converte um item do app (camelCase, em memória — ver `coletarEngenhariaItemFormulario`)
 // pras colunas de engenharia por item no Supabase (snake_case) — usado tanto
@@ -5191,18 +5474,20 @@ function renderItensFormulario(){
       <div class="pic-header">
         <span class="pic-codigo">${it.codigo||'-'}</span>
         ${it.desenvolvimento ? '<span class="chip tag-desenvolvimento">Desenvolvimento</span>' : ''}
-        ${it.fundidoMaterialModelo ? `<span class="chip item" title="Modelo deste item">${it.fundidoMaterialModelo}</span>` : ''}
+        ${chipManutencaoItem(it.codigo)}
         ${((it.desenhoArquivos&&it.desenhoArquivos.length)||(it.desenhoNovos&&it.desenhoNovos.length)) ? `<span title="Desenho anexado">📎 ${(it.desenhoArquivos?.length||0)+(it.desenhoNovos?.length||0)} desenho(s)</span>` : '<span class="pic-sem-desenho" title="Sem desenho anexado">⚠ sem desenho</span>'}
       </div>
       ${it.descricao ? `<div class="pic-desc">${it.descricao}</div>` : ''}
-      <div class="pic-meta">
-        <span><b>Qtd</b> ${it.quantidade||'-'}</span>
-        <span><b>Sem IPI</b> ${formatBRL(parseValor(it.valorSemIPI))}</span>
-        ${it.peso && it.valorKgUnit ? `<span><b>Peso</b> ${it.peso}kg × ${formatBRL(parseValor(it.valorKgUnit))}/kg</span>` : ''}
-        <span>${fator>1 ? 'Com IPI '+formatBRL(comIPI) : 'Sem incidência de IPI'}</span>
-        ${it.liga ? `<span><b>Liga</b> ${it.liga}</span>` : ''}
-        ${it.dataEntrega ? `<span><b>Entrega</b> ${formatarDataBR(it.dataEntrega)}</span>` : ''}
+      <div class="pic-dados">
+        ${picDado('Quantidade', it.quantidade || '-')}
+        ${picDado('Valor unitário', (()=>{ const q = numQtd(it.quantidade); const v = parseValor(it.valorSemIPI); return q ? formatBRL(v/q) : ''; })())}
+        ${picDado('Total sem IPI', formatBRL(parseValor(it.valorSemIPI)))}
+        ${picDado(fator>1 ? 'Total com IPI' : 'IPI', fator>1 ? formatBRL(comIPI) : 'sem incidência')}
+        ${(it.peso && it.valorKgUnit) ? picDado('Peso × valor/kg', it.peso + 'kg × ' + formatBRL(parseValor(it.valorKgUnit))) : ''}
+        ${picDado('Liga', it.liga ? escHtml(it.liga) : '')}
+        ${picDado('Entrega', it.dataEntrega ? formatarDataBR(it.dataEntrega) : '')}
       </div>
+      ${linhaEngenhariaItem(it)}
       <div class="pic-footer">
         <span class="x" style="color:var(--accent);" onclick="editarItemFormulario(${i})">editar</span>
         <span class="x" onclick="removerItemFormulario(${i})">remover</span>
@@ -5307,6 +5592,7 @@ function atualizarStatusEngenhariaItemFormulario(){
   }
   const cadastrado = ehDiscos && !!codigo && (itemFormularioDiscoId || encontrarDiscoPorCodigo(codigo));
   const desenvolvimento = ehDiscos && !!codigo && !cadastrado;
+  atualizarAvisoManutencao('f-item', ehDiscos ? codigo : '');
   if(elx){
     if(!ehDiscos || !codigo){ elx.textContent = ''; }
     else if(cadastrado){ elx.textContent = '· cadastrado'; elx.style.color = 'var(--ok)'; }
@@ -5396,6 +5682,14 @@ function adicionarItemFormulario(){
   const cadastradoFA = tipoAtual === 'discos' && !!codigo && (itemFormularioDiscoId || encontrarDiscoPorCodigo(codigo));
   const desenvolvimentoFA = tipoAtual === 'discos' && !!codigo && !cadastradoFA;
   const precisaAvisoDesenhoFA = tipoAtual === 'fundidos' || desenvolvimentoFA;
+  // Versão 7.0 — mesma regra do pedido já lançado (ver adicionarItemPedido).
+  if(tipoAtual === 'discos' && codigoEmManutencao(codigo)){
+    confirmarAcao(MSG_MODELO_MANUTENCAO, ()=>{
+      if(precisaAvisoDesenhoFA && !temDesenhoItem('f-item')) confirmarAcao('É de extrema importância o desenho do item para o processo, deseja continuar?', finalizarAdicionarItemFormulario);
+      else finalizarAdicionarItemFormulario();
+    }, { textoSim: 'Já falei com a engenharia — prosseguir', textoNao: 'Cancelar' });
+    return;
+  }
   if(precisaAvisoDesenhoFA && !temDesenhoItem('f-item')){
     confirmarAcao('É de extrema importância o desenho do item para o processo, deseja continuar?', finalizarAdicionarItemFormulario);
     return;
@@ -6980,20 +7274,21 @@ function openDetail(id){
       <div class="pic-header">
         <span class="pic-codigo">${it.codigo||'-'}</span>
         ${it.desenvolvimento ? '<span class="chip tag-desenvolvimento">Desenvolvimento</span>' : ''}
-        ${it.discoCodigoCompleto && it.discoMontagem ? `<span class="chip item" title="Engenharia deste item">${it.discoPolegada||''} ${it.discoMontagem||''}</span>` : ''}
-        ${it.fundidoMaterialModelo ? `<span class="chip item" title="Modelo deste item">${it.fundidoMaterialModelo}</span>` : ''}
+        ${chipManutencaoItem(it.codigo)}
         ${(it.desenhoArquivos&&it.desenhoArquivos.length) ? `<span title="Desenho anexado">📎 ${it.desenhoArquivos.length} desenho(s)</span>` : '<span class="pic-sem-desenho" title="Sem desenho anexado">⚠ sem desenho</span>'}
         ${p.finalizado ? '<span class="chip finalizado">finalizado</span>' : situacaoChip(sit, quantidadeFaturadaItem(p, it), numQtd(it.quantidade))}
       </div>
       ${it.descricao ? `<div class="pic-desc">${it.descricao}</div>` : ''}
-      <div class="pic-meta">
-        <span><b>Qtd</b> ${it.quantidade||'-'}</span>
-        <span><b>Sem IPI</b> ${formatBRL(parseValor(it.valorSemIPI))}</span>
-        ${it.peso && it.valorKgUnit ? `<span><b>Peso</b> ${it.peso}kg × ${formatBRL(parseValor(it.valorKgUnit))}/kg</span>` : ''}
-        <span>${fatorItem>1 ? 'Com IPI '+formatBRL(comIPI) : 'Sem incidência de IPI'}</span>
-        ${it.liga ? `<span><b>Liga</b> ${it.liga}</span>` : ''}
-        ${it.dataEntrega ? `<span><b>Entrega</b> ${formatarDataBR(it.dataEntrega)}</span>` : ''}
+      <div class="pic-dados">
+        ${picDado('Quantidade', it.quantidade || '-')}
+        ${picDado('Valor unitário', (()=>{ const q = numQtd(it.quantidade); const v = parseValor(it.valorSemIPI); return q ? formatBRL(v/q) : ''; })())}
+        ${picDado('Total sem IPI', formatBRL(parseValor(it.valorSemIPI)))}
+        ${picDado(fatorItem>1 ? 'Total com IPI' : 'IPI', fatorItem>1 ? formatBRL(comIPI) : 'sem incidência')}
+        ${(it.peso && it.valorKgUnit) ? picDado('Peso × valor/kg', it.peso + 'kg × ' + formatBRL(parseValor(it.valorKgUnit))) : ''}
+        ${picDado('Liga', it.liga ? escHtml(it.liga) : '')}
+        ${picDado('Entrega', it.dataEntrega ? formatarDataBR(it.dataEntrega) : '')}
       </div>
+      ${linhaEngenhariaItem(it)}
       <div class="pic-footer">
         ${podeMarcarPronto ? `
           <label style="display:flex; align-items:center; gap:4px; cursor:pointer; margin:0; font-weight:600;">
@@ -7216,6 +7511,7 @@ function openDetail(id){
       <div class="detail-tab-panel ${abaDetalheAtual==='itens'?'active':''}" data-tabpanel="itens">
         <div class="panel" style="margin-bottom:14px;">
           <h2 class="secao">Itens do pedido</h2>
+          ${avisoManutencaoDoPedido(p)}
           ${(()=>{ var valorTravado = (!!itemEmEdicao && !podeEditarValor()) || isEngenharia(); window.__valorTravadoAtual = valorTravado; return ''; })()}
           ${p.tipo === 'fundidos' ? `
           <div class="field" style="margin-bottom:10px; max-width:320px;">
@@ -7248,6 +7544,7 @@ function openDetail(id){
             <div class="field"><label>Valor sem IPI (total, calculado)</label><input id="d-item-valor" placeholder="R$" value="${itemEmEdicao?formatBRL(parseValor(itemEmEdicao.valorSemIPI)):''}" disabled></div>
             ${isEngenharia() && !itemEmEdicao ? '<div class="detail-sub">Conta de Engenharia não lança item novo — abra um item existente em "editar" pra ajustar a engenharia dele.</div>' : `<button class="btn small" onclick="adicionarItemPedido('${p.id}')">${itemEmEdicao?'Salvar engenharia do item':'Adicionar'}</button>`}
           </div>
+          <div id="d-item-aviso-modelo"></div>
           <div class="ultima-venda-hint" id="d-item-ultima-venda" style="display:none;"></div>
           <div class="grid2" style="margin-top:8px;">
             <div class="field"><label>Liga (deste item)</label><input id="d-item-liga" value="${itemEmEdicao?.liga||''}"></div>
@@ -7255,16 +7552,16 @@ function openDetail(id){
           </div>
           <div class="field full" style="margin-top:8px;"><label>Descrição do item (usada no resumo do pedido)</label><input id="d-item-descricao" value="${itemEmEdicao?.descricao||''}"></div>
 
-          <div class="item-engenharia-box" data-tipo="discos" id="d-item-engenharia-box" style="${p.tipo==='discos'?'':'display:none;'}">
-            <div class="titulo">Engenharia deste item</div>
+          <div class="item-engenharia-box${itemEmEdicao?' aberta':''}" data-tipo="discos" id="d-item-engenharia-box" style="${p.tipo==='discos'?'':'display:none;'}">
+            <div class="titulo">Engenharia deste item <span class="eng-dica"></span></div>
             <div class="grid2">
-              <div class="field"><label>Polegada</label><input id="d-item-eng-polegada" value="${itemEmEdicao?.discoPolegada||''}"></div>
-              <div class="field"><label>Montagem</label><input id="d-item-eng-montagem" value="${itemEmEdicao?.discoMontagem||''}"></div>
-              <div class="field"><label>Código/modelo</label><input id="d-item-eng-codigomodelo" value="${itemEmEdicao?.discoCodigoModelo||''}"></div>
-              <div class="field"><label>Modelo do refinador</label><input id="d-item-eng-refinador" value="${itemEmEdicao?.discoRefinador||''}"></div>
+              <div class="field"><label>Diâmetro (polegada)</label><input id="d-item-eng-polegada" value="${itemEmEdicao?.discoPolegada||''}"></div>
+              <div class="field"><label>Variação (montagem)</label><input id="d-item-eng-montagem" value="${itemEmEdicao?.discoMontagem||''}"></div>
+              <div class="field"><label>Código</label><input id="d-item-eng-codigomodelo" value="${itemEmEdicao?.discoCodigoModelo||''}"></div>
+              <div class="field"><label>Refinador</label><input id="d-item-eng-refinador" value="${itemEmEdicao?.discoRefinador||''}"></div>
               <div class="field full"><label>Área refinadora</label><input id="d-item-eng-area" value="${itemEmEdicao?.discoAreaRefinadora||''}"></div>
-              <div class="field"><label>Qtd. segmentos por disco</label><input id="d-item-eng-qtdseg" value="${itemEmEdicao?.discoQuantidadeSegmentos??''}"></div>
-              <div class="field"><label>Discos por jogo</label><input id="d-item-eng-discosjogo" value="${itemEmEdicao?.discoDiscosPorJogo??''}"></div>
+              <div class="field"><label>Segm./disco</label><input id="d-item-eng-qtdseg" value="${itemEmEdicao?.discoQuantidadeSegmentos??''}"></div>
+              <div class="field"><label>Discos</label><input id="d-item-eng-discosjogo" value="${itemEmEdicao?.discoDiscosPorJogo??''}"></div>
               <div class="field"><label>Extensão</label>
                 <select id="d-item-eng-extensao">
                   <option value="">Selecione</option>
@@ -7288,8 +7585,8 @@ function openDetail(id){
             </div>
           </div>
 
-          <div class="item-engenharia-box" data-tipo="fundidos" id="d-item-fundido-box" style="${p.tipo==='fundidos'?'':'display:none;'}">
-            <div class="titulo">Modelo e tratamento deste item</div>
+          <div class="item-engenharia-box${itemEmEdicao?' aberta':''}" data-tipo="fundidos" id="d-item-fundido-box" style="${p.tipo==='fundidos'?'':'display:none;'}">
+            <div class="titulo">Modelo e tratamento deste item <span class="eng-dica"></span></div>
             <div class="grid2">
               <div class="field"><label>Modelo (isopor ou madeira)</label>
                 <select id="d-item-fundido-materialmodelo">
@@ -7483,6 +7780,21 @@ async function adicionarItemPedido(id){
   const cadastradoAIP = p.tipo === 'discos' && !!codigo && (itemPedidoDiscoId || encontrarDiscoPorCodigo(codigo));
   const desenvolvimentoAIP = p.tipo === 'discos' && !!codigo && !cadastradoAIP;
   const precisaAvisoDesenhoAIP = p.tipo === 'fundidos' || desenvolvimentoAIP;
+  // Versão 7.0 (pedido do usuário): se o molde desse item está EM MANUTENÇÃO
+  // no app de Controle de Modelos da engenharia, a mensagem aparece antes de
+  // o item entrar — com o texto exato, e exigindo uma confirmação pra
+  // prosseguir. Fica registrada no histórico do pedido (ver
+  // finalizarAdicionarItemPedido).
+  if(p.tipo === 'discos' && codigoEmManutencao(codigo)){
+    confirmarAcao(MSG_MODELO_MANUTENCAO, ()=>{
+      if(precisaAvisoDesenhoAIP && !temDesenhoItem('d-item')){
+        confirmarAcao('É de extrema importância o desenho do item para o processo, deseja continuar?', ()=> finalizarAdicionarItemPedido(id));
+      } else {
+        finalizarAdicionarItemPedido(id);
+      }
+    }, { textoSim: 'Já falei com a engenharia — prosseguir', textoNao: 'Cancelar' });
+    return;
+  }
   if(precisaAvisoDesenhoAIP && !temDesenhoItem('d-item')){
     confirmarAcao('É de extrema importância o desenho do item para o processo, deseja continuar?', ()=> finalizarAdicionarItemPedido(id));
     return;
@@ -7584,6 +7896,11 @@ async function finalizarAdicionarItemPedido(id){
     const { data: itemInserido, error } = await sb.from('itens').insert(item).select().single();
     if(error){ mostrarErroSupabase('Erro ao adicionar item', error); return; }
     registrarHistorico(p.dbId, 'Item "' + (item.codigo||'-') + '" adicionado ao pedido (qtd ' + (item.quantidade||'-') + ', valor sem IPI ' + formatBRL(parseValor(item.valor_sem_ipi)) + ').');
+    // Versão 7.0: fica registrado que o item entrou com o molde em manutenção
+    // no Controle de Modelos — quem confirmou já viu a mensagem e seguiu.
+    if(codigoEmManutencao(item.codigo)){
+      registrarHistorico(p.dbId, 'Atenção: o item "' + (item.codigo||'-') + '" entrou com o modelo EM MANUTENÇÃO no aplicativo de controle de modelos da engenharia.');
+    }
     // Item novo depois da confirmação: a produção também precisa reconfirmar.
     await reabrirConfirmacaoProducao(p, 'o item "' + (item.codigo || '-') + '" foi adicionado');
     if(devFotosNovosFiles.length && itemInserido){
@@ -7749,6 +8066,7 @@ function inicializarBuscaItemPedido(itemEmEdicao, tipoPedido){
 function atualizarStatusFundidoItemPedido(){
   const elx = document.getElementById('d-item-engenharia-status');
   const codigo = val('d-item-codigo');
+  atualizarAvisoManutencao('d-item', '');
   if(!elx) return;
   if(!codigo){ elx.textContent = ''; mostrarHintUltimaVenda('d-item', null); return; }
   if(encontrarFundidoPorCodigo(codigo)){ elx.textContent = '· cadastrado'; elx.style.color = 'var(--ok)'; }
@@ -7759,6 +8077,7 @@ function atualizarStatusEngenhariaItemPedido(){
   const codigo = val('d-item-codigo');
   const cadastrado = !!codigo && (itemPedidoDiscoId || encontrarDiscoPorCodigo(codigo));
   const desenvolvimento = !!codigo && !cadastrado;
+  atualizarAvisoManutencao('d-item', codigo);
   if(elx){
     if(!codigo){ elx.textContent = ''; }
     else if(cadastrado){ elx.textContent = '· cadastrado'; elx.style.color = 'var(--ok)'; }
@@ -10467,19 +10786,53 @@ let discoEditando = null;
 // continua abrindo no topo, como sempre. `discoFormHtml` é só o template —
 // reaproveitado nos dois lugares (topo ou embaixo da linha).
 let cadDiscoExpandido = null; // {id, soLeitura}
+// Versão 7.0 — dentro da ficha do disco, o que a engenharia diz sobre o
+// MOLDE desse código (situação, prateleira, grupo de variações, desenho).
+// Só leitura: esses dados são da engenharia e são regravados a cada
+// sincronismo — mexer aqui seria trabalho perdido.
+function blocoModeloEngenhariaHtml(d){
+  if(!d) return '';
+  const m = modeloEngenhariaDoDisco(d);
+  if(!m){
+    return '<div class="item-engenharia-box"><div class="titulo">Modelo no Sistema Engenharia <span class="eng-dica"></span></div>' +
+      '<div class="detail-sub" style="margin:0;">Este código não foi encontrado na Lista comercial do Sistema Engenharia. ' +
+      'Pode ser um disco antigo, de desenvolvimento, ou a ligação ainda não rodou.</div></div>';
+  }
+  const linhas = [
+    ['Situação', chipSituacaoModelo(m)],
+    ['Prateleira', m.posicao ? escHtml(m.posicao) : '-'],
+    ['Variações do mesmo molde', escHtml(m.variacao || '-')],
+    ['Setores', escHtml(m.setores || '-')],
+    ['Km/rev', escHtml(m.kmRev || '-')],
+    ['Segm./disco', escHtml(m.segmentos || '-')],
+    ['Discos', escHtml(m.discos || '-')],
+    ['Embalagem', escHtml(m.embalagem || '-')],
+    ['Peso da embalagem', escHtml(m.pesoEmbalagem || '-')],
+    ['Desenho (PDF) na engenharia', m.temDesenho ? escHtml(m.desenhoNome || 'sim') : 'não']
+  ];
+  return '<div class="item-engenharia-box"><div class="titulo">Modelo no Sistema Engenharia <span class="eng-dica"></span></div>' +
+    '<div class="pic-dados">' + linhas.map(([r,v])=> '<div class="pic-dado"><span class="pic-rot">' + r + '</span><span class="pic-val">' + v + '</span></div>').join('') + '</div>' +
+    (m.situacao === 'manutencao' ? htmlAvisoManutencao() : '') +
+    '<div class="detail-sub" style="margin:8px 0 0;">Vem do Sistema Engenharia e é atualizado sozinho — não dá pra alterar por aqui.</div></div>';
+}
 function discoFormHtml(id, d, soLeitura){
   const ro = soLeitura ? 'disabled' : '';
   return `
     <div class="panel" style="margin-bottom:14px;">
       <h2 class="secao">${soLeitura ? 'Visualizar disco' : (d ? 'Editar disco' : 'Novo disco')}</h2>
       <div class="grid2">
-        <div class="field"><label>Polegada</label><input id="cad-disco-polegada" value="${d?.polegada||''}" oninput="atualizarPreviewCodigoDisco()" placeholder='ex: 20&quot;' ${ro}></div>
-        <div class="field"><label>Montagem</label><input id="cad-disco-montagem" value="${d?.montagem||''}" oninput="atualizarPreviewCodigoDisco()" placeholder="ex: TF, SF, F..." ${ro}></div>
-        <div class="field"><label>Código/modelo</label><input id="cad-disco-codigomodelo" value="${d?.codigoModelo||''}" oninput="atualizarPreviewCodigoDisco()" ${ro}></div>
-        <div class="field"><label>Modelo do refinador</label><input id="cad-disco-refinador" value="${d?.modeloRefinador||''}" ${ro}></div>
+        <div class="field"><label>Diâmetro (polegada)</label><input id="cad-disco-polegada" value="${d?.polegada||''}" oninput="atualizarPreviewCodigoDisco()" placeholder='ex: 20&quot;' ${ro}></div>
+        <div class="field"><label>Variação (montagem)</label><input id="cad-disco-montagem" value="${d?.montagem||''}" oninput="atualizarPreviewCodigoDisco()" placeholder="ex: TF, SF, F..." ${ro}></div>
+        <div class="field"><label>Código</label><input id="cad-disco-codigomodelo" value="${d?.codigoModelo||''}" oninput="atualizarPreviewCodigoDisco()" ${ro}></div>
+        <div class="field"><label>Refinador</label><input id="cad-disco-refinador" value="${d?.modeloRefinador||''}" ${ro}></div>
+        <div class="field"><label>Descrição refinador</label><input id="cad-disco-descrefinador" value="${d?.descRefinador||''}" ${ro}></div>
         <div class="field full"><label>Área refinadora</label><input id="cad-disco-area" value="${d?.areaRefinadora||''}" ${ro}></div>
-        <div class="field"><label>Qtd. segmentos por disco</label><input id="cad-disco-qtdseg" value="${d?.quantidadeSegmentos??''}" ${ro}></div>
-        <div class="field"><label>Discos por jogo</label><input id="cad-disco-discosjogo" value="${d?.discosPorJogo??''}" ${ro}></div>
+        <div class="field"><label>Setores</label><input id="cad-disco-setores" value="${d?.setores||''}" ${ro}></div>
+        <div class="field"><label>Km/rev</label><input id="cad-disco-kmrev" value="${d?.kmRev||''}" ${ro}></div>
+        <div class="field"><label>Segm./disco</label><input id="cad-disco-qtdseg" value="${d?.quantidadeSegmentos??''}" ${ro}></div>
+        <div class="field"><label>Discos</label><input id="cad-disco-discosjogo" value="${d?.discosPorJogo??''}" ${ro}></div>
+        <div class="field"><label>Embalagem</label><input id="cad-disco-embalagem" value="${d?.embalagem||''}" ${ro}></div>
+        <div class="field"><label>Peso da embalagem</label><input id="cad-disco-pesoembalagem" value="${d?.pesoEmbalagem||''}" ${ro}></div>
         <div class="field"><label>Extensão</label>
           <select id="cad-disco-extensao" onchange="atualizarPreviewCodigoDisco()" ${ro}>
             <option value="">Selecione</option>
@@ -10496,6 +10849,7 @@ function discoFormHtml(id, d, soLeitura){
           ${soLeitura ? '' : '<button type="button" class="btn small secondary" onclick="restaurarCodigoAutomaticoDisco()">Automático</button>'}
         </div>
       </div>
+      ${blocoModeloEngenhariaHtml(d)}
       <div class="grid2" style="margin-top:10px;">${campoClientesCadastroHtml('disco', soLeitura)}</div>
       ${campoFotoCadastroHtml('cad-disco-foto', d, soLeitura)}
       ${campoDesenhosCadastroHtml('cad-disco-desenho', d, soLeitura)}
@@ -10573,13 +10927,17 @@ function fecharFormDisco(){
   if(topWrap) topWrap.innerHTML = '';
   if(cadDiscoExpandido){ cadDiscoExpandido = null; renderCadastroDiscos(); }
 }
+// Colunas que podem não existir ainda (banco sem a migracao_4_3 / 7_0) — se o
+// banco reclamar de uma delas, `gravarCadastroComFallback` grava sem elas em
+// vez de perder o cadastro inteiro.
+const COLUNAS_NOVAS_DISCO = ['clientes','desc_refinador','setores','km_rev','embalagem','peso_embalagem'];
 async function salvarDisco(){
   if(!podeAlterarCadastroItens()){ showToast('Você não tem permissão pra alterar o cadastro de itens.'); return; }
   const polegada = document.getElementById('cad-disco-polegada').value.trim();
   const montagem = document.getElementById('cad-disco-montagem').value.trim();
   const codigoModelo = document.getElementById('cad-disco-codigomodelo').value.trim();
   const areaRefinadora = document.getElementById('cad-disco-area').value.trim();
-  if(!polegada || !montagem || !codigoModelo || !areaRefinadora){ showToast('Preencha polegada, montagem, código/modelo e área refinadora.'); return; }
+  if(!polegada || !montagem || !codigoModelo || !areaRefinadora){ showToast('Preencha diâmetro, variação, código e área refinadora.'); return; }
   const extensaoStr = document.getElementById('cad-disco-extensao').value || '';
   const d = { polegada, montagem, codigoModelo, extensao: extensaoStr };
   const codigoCompleto = codigoDiscoManual
@@ -10599,17 +10957,24 @@ async function salvarDisco(){
     discos_por_jogo: document.getElementById('cad-disco-discosjogo').value ? (parseFloat(document.getElementById('cad-disco-discosjogo').value.replace(',','.')) || null) : null,
     extensao: extensaoStr ? parseInt(extensaoStr,10) : null,
     codigo_completo: codigoCompleto,
+    // Versão 7.0 — campos técnicos que a engenharia manda (texto de
+    // propósito: a engenharia grava "esp", "4,6", "2,7-3,6 X 3,5 X12,5°").
+    desc_refinador: (document.getElementById('cad-disco-descrefinador')?.value||'').trim() || null,
+    setores: (document.getElementById('cad-disco-setores')?.value||'').trim() || null,
+    km_rev: (document.getElementById('cad-disco-kmrev')?.value||'').trim() || null,
+    embalagem: (document.getElementById('cad-disco-embalagem')?.value||'').trim() || null,
+    peso_embalagem: (document.getElementById('cad-disco-pesoembalagem')?.value||'').trim() || null,
     atualizado_em: new Date().toISOString()
   };
   addClienteCad('disco'); // inclui o que ficou digitado e não confirmado
   payload.clientes = clientesCadEdit.disco.slice();
   let error, idSalvo = discoEditando;
   if(discoEditando){
-    ({ error } = await gravarCadastroComFallback(pl=> sb.from('discos').update(pl).eq('id', discoEditando), payload, ['clientes']));
+    ({ error } = await gravarCadastroComFallback(pl=> sb.from('discos').update(pl).eq('id', discoEditando), payload, COLUNAS_NOVAS_DISCO));
   } else {
     payload.criado_por = currentUser.id;
     let inserido;
-    ({ data: inserido, error } = await gravarCadastroComFallback(pl=> sb.from('discos').insert(pl).select().single(), payload, ['clientes']));
+    ({ data: inserido, error } = await gravarCadastroComFallback(pl=> sb.from('discos').insert(pl).select().single(), payload, COLUNAS_NOVAS_DISCO));
     if(inserido) idSalvo = inserido.id;
   }
   if(error){ mostrarErroSupabase('Erro ao salvar disco', error); return; }
@@ -10638,7 +11003,16 @@ function renderCadastroDiscos(){
   let lista = discosCadastro;
   if(busca){
     const t = busca.toUpperCase();
-    lista = lista.filter(d=> (d.codigoCompleto||'').toUpperCase().includes(t) || (d.polegada||'').toUpperCase().includes(t) || (d.montagem||'').toUpperCase().includes(t) || (d.clientes||[]).some(c=> String(c).toUpperCase().includes(t)));
+    // Versão 7.0: a busca passa a cobrir também código/modelo, área
+    // refinadora, refinador e a situação do molde na engenharia
+    // ("manutenção" acha todos os que estão em manutenção).
+    lista = lista.filter(d=>{
+      const m = modeloEngenhariaDoDisco(d);
+      const campos = [d.codigoCompleto, d.polegada, d.montagem, d.codigoModelo, d.areaRefinadora,
+                      d.modeloRefinador, d.descRefinador, m ? labelSituacaoModelo(m.situacao) : '', m ? m.posicao : ''];
+      return campos.some(x=> String(x||'').toUpperCase().includes(t)) ||
+             (d.clientes||[]).some(c=> String(c).toUpperCase().includes(t));
+    });
   }
   const LIMITE = 200;
   const mostrar = lista.slice(0, LIMITE);
@@ -10655,11 +11029,9 @@ function renderCadastroDiscos(){
       <td>${d.polegada||'-'}</td>
       <td>${d.montagem||'-'}</td>
       <td>${d.codigoModelo||'-'}</td>
-      <td>${d.modeloRefinador||'-'}</td>
       <td>${d.areaRefinadora||'-'}</td>
-      <td>${d.quantidadeSegmentos??'-'}</td>
-      <td>${d.discosPorJogo??'-'}</td>
       <td>${labelExtensaoDisco(d.extensao)}</td>
+      <td>${chipSituacaoModelo(modeloEngenhariaDoDisco(d))}</td>
       <td class="acoes"><span onclick="toggleUltimasVendas('discos','${d.id}','${jsAttr(d.codigoCompleto||'')}')">últimas vendas</span><span onclick="abrirFormDisco('${d.id}', true)">visualizar</span>${isAdmin()?`<span onclick="excluirDisco('${d.id}')">excluir</span>`:''}</td>
     </tr>`;
     // Versão 4.10 (pedido do usuário): "últimas vendas"/"visualizar" abrem
@@ -10668,13 +11040,16 @@ function renderCadastroDiscos(){
     // voltar pra achar a linha de novo.
     let expand = '';
     if(cadVendasExpandido && cadVendasExpandido.tabela==='discos' && cadVendasExpandido.id===d.id){
-      expand = `<tr class="cadastro-expand-row"><td colspan="12">${ultimasVendasHtml(cadVendasExpandido.codigo)}</td></tr>`;
+      expand = `<tr class="cadastro-expand-row"><td colspan="10">${ultimasVendasHtml(cadVendasExpandido.codigo)}</td></tr>`;
     } else if(cadDiscoExpandido && cadDiscoExpandido.id===d.id){
-      expand = `<tr class="cadastro-expand-row"><td colspan="12">${discoFormHtml(d.id, d, cadDiscoExpandido.soLeitura)}</td></tr>`;
+      expand = `<tr class="cadastro-expand-row"><td colspan="10">${discoFormHtml(d.id, d, cadDiscoExpandido.soLeitura)}</td></tr>`;
     }
     return linha + expand;
-  }).join('') || '<tr><td colspan="12" class="detail-sub">Nenhum disco encontrado.</td></tr>';
+  }).join('') || '<tr><td colspan="10" class="detail-sub">Nenhum disco encontrado.</td></tr>';
   preencherMiniaturasCadastro(tbody);
+  renderStatusSyncEngenharia();
+  const btnSync = document.getElementById('btn-sync-engenharia');
+  if(btnSync) btnSync.style.display = podeSincronizarEngenharia() ? '' : 'none';
   if(cadDiscoExpandido){
     const d = discosCadastro.find(x=>x.id===cadDiscoExpandido.id);
     inicializarControlesFormDisco(d, cadDiscoExpandido.soLeitura);
@@ -10908,7 +11283,7 @@ async function gravarCadastroComFallback(fazer, payload, colunasNovas){
     const semNovas = Object.assign({}, payload);
     colunasNovas.forEach(c=> delete semNovas[c]);
     r = await fazer(semNovas);
-    if(!r.error) showToast('Salvo, mas sem os clientes — rode a migracao_4_3.sql no Supabase pra guardar esse campo.', 4000);
+    if(!r.error) showToast('Salvo, mas sem alguns campos novos — rode as migrações pendentes no Supabase (migracao_4_3.sql / migracao_7_0.sql) pra guardar tudo.', 4000);
   }
   return r;
 }
