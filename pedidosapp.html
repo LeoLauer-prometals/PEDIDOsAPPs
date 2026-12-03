@@ -688,7 +688,12 @@
   .ql-disco-nome{font-size:11.5px; font-weight:700; color:var(--text-muted); text-transform:uppercase;}
   .ql-leituras{display:grid; grid-template-columns:repeat(4, minmax(0,1fr)); gap:5px;}
   .ql-leituras input{text-align:center; padding:9px 4px;}
-  .ql-media, .ql-alttotal{display:flex; align-items:center; gap:7px; grid-column:1 / -1;}
+  .ql-media, .ql-alttotal, .ql-diam{display:flex; align-items:center; gap:7px; grid-column:1 / -1;}
+  .ql-diam span{font-size:10.5px; font-weight:700; letter-spacing:.4px; text-transform:uppercase; color:var(--text-muted); min-width:66px;}
+  .ql-diam input{max-width:120px;}
+  .ql-calculado{display:flex; align-items:baseline; gap:9px; padding:10px 12px; border:1px solid var(--border); border-radius:10px; background:var(--input-bg);}
+  .ql-calculado b{font-size:16px; color:var(--accent);}
+  .ql-foto-rotulo{font-size:12px;}
   .ql-media span, .ql-alttotal span{
     font-size:10.5px; font-weight:700; letter-spacing:.4px; text-transform:uppercase;
     color:var(--text-muted); min-width:66px;
@@ -721,8 +726,9 @@
 
   @media (min-width: 760px){
     .ql-acao{width:auto; min-width:280px;}
-    .ql-disco{grid-template-columns:76px 1fr 160px 190px;}
+    .ql-disco{grid-template-columns:76px 1fr 150px 180px;}
     .ql-media, .ql-alttotal{grid-column:auto;}
+    .ql-diam{grid-column:span 2;}
     .ql-botoes{flex-direction:row; justify-content:flex-end;}
     .ql-botoes .btn{width:auto;}
   }
@@ -3282,7 +3288,7 @@
    ═══════════════════════════════════════════════════════════════ */
 // Versão exibida discretamente na barra lateral (ver #brand-version) — só
 // precisa trocar aqui quando lançar uma atualização nova.
-const APP_VERSION = '8.2';
+const APP_VERSION = '8.3';
 const SUPABASE_URL = 'https://chcckzziyrvdyjyxncgv.supabase.co';
 const SUPABASE_ANON_KEY = 'sb_publishable_3DRYi8H-u1HZHpaILRTGFg_rUw4WznA';
 const ANEXOS_BUCKET = 'anexos-pedidos';
@@ -3466,7 +3472,12 @@ function tabelasQuePossoEscrever(){
   // Versão 8.0: a conta de Qualidade escreve só no que é dela. Ela LÊ pedidos
   // e itens (precisa, pra achar o PV e o desenho), mas não grava neles.
   if(isQualidade()) return ['qualidade_certificados', 'qualidade_embalagens', 'qualidade_liberacoes',
-                            'qualidade_fotos', 'qualidade_historico'];
+                            'qualidade_fotos', 'qualidade_historico',
+                            // Versão 8.3: as fotos da liberação também entram
+                            // na galeria do PV vinculado — sem isto a trava
+                            // de papel barrava a gravação e as fotos ficavam
+                            // só do lado da Qualidade.
+                            'galeria_midias'];
   return null; // sem restrição por papel
 }
 function instalarTravaVisualizador(clienteBase){
@@ -13261,12 +13272,15 @@ function liberacoesDoMes(){
 // ---------------------------------------------------------------------------
 let qLiberacoes = [];                 // tudo que existe em qualidade_liberacoes
 let qFotosPorCodigo = new Map();      // código normalizado -> [fotos]
+let qEmbalagens = [];                 // aba Embalagens: medida e peso da caixa por código
 let qlEdicao = null;                  // o lançamento aberto agora
 let qlAberto = 0;                     // qual item está expandido (um por vez, no celular)
 let qlArquivos = {};                  // "<idx>:<categoria>" -> File[] ainda não enviados
 
+// Versão 8.3: "Peça bruta" saiu a pedido do usuário. A foto NA CAIXA tem um
+// papel diferente das outras: é a única que sobe para o cadastro do item, e
+// só quando aquele código ainda não tem uma.
 const QL_CATEGORIAS = [
-  { id:'bruta',      rotulo:'Peça bruta' },
   { id:'usinada',    rotulo:'Peça usinada' },
   { id:'individual', rotulo:'Peça individual' },
   { id:'caixa',      rotulo:'Foto na caixa' },
@@ -13285,6 +13299,10 @@ async function carregarLiberacoes(){
     qLiberacoes = data || [];
   }catch(e){ console.warn('Liberações indisponíveis:', e); }
   try{
+    const { data, error } = await sb.from('qualidade_embalagens').select('*');
+    if(!error) qEmbalagens = data || [];
+  }catch(e){ console.warn('Embalagens indisponíveis:', e); }
+  try{
     const { data, error } = await sb.from('qualidade_fotos').select('*');
     if(error){ console.warn('Fotos da Qualidade indisponíveis:', error.message||error); return; }
     qFotosPorCodigo = new Map();
@@ -13295,6 +13313,37 @@ async function carregarLiberacoes(){
       qFotosPorCodigo.get(c).push(f);
     });
   }catch(e){ console.warn('Fotos da Qualidade indisponíveis:', e); }
+}
+// A embalagem cadastrada para aquele código. O cadastro às vezes traz mais de
+// um código na mesma linha ("HT8040F / HT8040R"), então a comparação é feita
+// pedaço por pedaço.
+function embalagemDoCodigo(codigo){
+  const c = normCodigo(codigo);
+  if(!c) return null;
+  return qEmbalagens.find(e=>{
+    const pedacos = String(e.codigo||'').split('/').map(x=> normCodigo(x)).filter(Boolean);
+    return pedacos.includes(c);
+  }) || null;
+}
+// Peso bruto = peso líquido + peso da embalagem cadastrada. Fica calculado,
+// mas ainda dá pra digitar por cima quando a embalagem do dia for outra.
+function pesoBrutoSugerido(it){
+  const liq = parseFloat(String(it.pesoLiq||'').replace(',','.'));
+  if(!Number.isFinite(liq)) return null;
+  const emb = embalagemDoCodigo(it.itemCod);
+  const pe = emb ? parseFloat(String(emb.peso||'').replace(',','.')) : NaN;
+  if(!Number.isFinite(pe)) return null;
+  return { total: liq + pe, embalagem: pe, emb };
+}
+// Espessura do conjunto = soma das alturas totais dos discos (confirmado pelo
+// papel: 30,34 + 30,82 + 30,00 + 30,39 = 121,55). Deixa de ser digitada.
+function espessuraConjunto(m){
+  const n = ((m||{}).discos||[]).map(d=> parseFloat(String(d.altTotal||'').replace(',','.'))).filter(x=> Number.isFinite(x));
+  if(!n.length) return null;
+  return n.reduce((a,b)=>a+b, 0);
+}
+function numBR(n, casas){
+  return n == null ? '' : n.toLocaleString('pt-BR', { maximumFractionDigits: casas == null ? 2 : casas });
 }
 // A foto da caixa é por CÓDIGO: tirada uma vez, vale pra sempre. É isso que
 // permite avisar "já consta no cadastro do item, não precisa de novo".
@@ -13415,13 +13464,16 @@ function qlItemVazio(tipo){
     medicoes: medicoesVazias(tipo || 'pecas'),
     conferencias: { oleo:false, embalar:false, expedicao:false },
     aprovado: null, espacador: null, obs:'',
+    extras: [],   // fotos além das categorias fixas, com o rótulo que a pessoa der
   };
 }
 function medicoesVazias(tipo){
   if(tipo === 'discos'){
     return {
       altLamina:'', tolLamina:'', altTotal:'', tolTotal:'', espessuraConjunto:'',
-      discos: [1,2,3,4].map(()=> ({ leituras:['','','',''], altTotal:'' })),
+      // `de`/`di` = diâmetro externo e interno do disco. Entraram na Versão
+      // 8.3 porque alimentam "Informações dos Jogos" (jogo 1) sozinhos.
+      discos: [1,2,3,4].map(()=> ({ de:'', di:'', leituras:['','','',''], altTotal:'' })),
       dureza: ['','','',''],
     };
   }
@@ -13456,6 +13508,8 @@ function linhaParaItem(l){
     medicoes: l.medicoes || medicoesVazias(l.tipo||'pecas'),
     conferencias: l.conferencias || { oleo:false, embalar:false, expedicao:false },
     aprovado: l.aprovado, espacador: l.espacador, obs: l.obs||'',
+    extras: Array.isArray(l.fotos_extras) ? l.fotos_extras : [],
+    jogo: l.jogo || null,
   };
 }
 function fecharLiberacao(){
@@ -13535,7 +13589,7 @@ function qlItemHtml(it, i){
     <div class="grid2">
       <div class="field"><label>PV</label><input id="ql-pv-${i}" value="${escHtml(it.pv)}" oninput="qlCampo(${i},'pv',this.value)"></div>
       <div class="field"><label>OP</label><input id="ql-op-${i}" value="${escHtml(it.op)}" oninput="qlCampo(${i},'op',this.value)"></div>
-      <div class="field"><label>Código do item</label><input id="ql-cod-${i}" value="${escHtml(it.itemCod)}" oninput="qlCampo(${i},'itemCod',this.value)"></div>
+      <div class="field"><label>Código do item</label><input id="ql-cod-${i}" value="${escHtml(it.itemCod)}" oninput="qlCampo(${i},'itemCod',this.value); qlAtualizarPesoBruto(${i})"></div>
       <div class="field"><label>Cliente</label><input id="ql-cli-${i}" value="${escHtml(it.cliente)}" oninput="qlCampo(${i},'cliente',this.value)"></div>
       <div class="field full"><label>Item / descrição</label><input id="ql-desc-${i}" value="${escHtml(it.descricao)}" oninput="qlCampo(${i},'descricao',this.value)"></div>
     </div>
@@ -13547,10 +13601,11 @@ function qlItemHtml(it, i){
     <div class="grid2" style="margin-top:8px;">
       <div class="field"><label>${disco ? 'Quantidade' : 'Quantidade de peças'}</label><input id="ql-qtd-${i}" value="${escHtml(it.qtd)}" oninput="qlCampo(${i},'qtd',this.value)"></div>
       <div class="field"><label>Peso unitário</label><input id="ql-pu-${i}" value="${escHtml(it.pesoUnit)}" oninput="qlCampo(${i},'pesoUnit',this.value); qlPesoTotal(${i})"></div>
-      <div class="field"><label>Peso líquido</label><input id="ql-pl-${i}" value="${escHtml(it.pesoLiq)}" oninput="qlCampo(${i},'pesoLiq',this.value)"></div>
-      <div class="field"><label>Peso bruto</label><input id="ql-pb-${i}" value="${escHtml(it.pesoBruto)}" oninput="qlCampo(${i},'pesoBruto',this.value)"></div>
+      <div class="field"><label>Peso líquido</label><input id="ql-pl-${i}" value="${escHtml(it.pesoLiq)}" oninput="qlCampo(${i},'pesoLiq',this.value); qlAtualizarPesoBruto(${i})"></div>
+      <div class="field"><label>Peso bruto</label><input id="ql-pb-${i}" value="${escHtml(it.pesoBruto)}" oninput="qlCampo(${i},'pesoBruto',this.value)">
+        <div class="detail-sub" id="ql-pbdica-${i}" style="margin:4px 0 0;">${textoPesoBruto(it)}</div></div>
       <div class="field"><label>Qtd. embalagem</label><input id="ql-emb-${i}" value="${escHtml(it.volume)}" placeholder="ex: 1 pallet, 1 caixa" oninput="qlCampo(${i},'volume',this.value)"></div>
-      ${disco ? `<div class="field"><label>Qtd. jogos</label><input id="ql-jog-${i}" value="${escHtml(it.qtdJogos)}" oninput="qlCampo(${i},'qtdJogos',this.value)"></div>` : ''}
+
 
     </div>
     <div class="detail-sub" id="ql-pesototal-${i}" style="margin:4px 0 0;">${textoPesoTotal(it)}</div>
@@ -13570,7 +13625,15 @@ function qlItemHtml(it, i){
           <input type="file" accept="image/*" capture="environment" multiple onchange="qlFotoEscolhida(${i},'${c.id}',this)">
           <span class="detail-sub" id="ql-foto-${i}-${c.id}" style="margin:0;"></span>
         </label>`).join('')}
+      ${(it.extras||[]).map((ex, k)=>`
+        <label class="ql-foto">
+          <input class="ql-foto-rotulo" placeholder="Do que é esta foto?" value="${escHtml(ex.rotulo||'')}" oninput="qlExtraRotulo(${i},${k},this.value)">
+          <input type="file" accept="image/*" capture="environment" multiple onchange="qlFotoEscolhida(${i},'extra${k}',this)">
+          <span class="detail-sub" id="ql-foto-${i}-extra${k}" style="margin:0;"></span>
+          <span class="x" style="color:var(--erro); cursor:pointer; font-size:12px;" onclick="qlRemoverExtra(${i},${k})">remover</span>
+        </label>`).join('')}
     </div>
+    <button class="btn small secondary" type="button" style="margin-top:8px;" onclick="qlAdicionarExtra(${i})">+ Adicionar outra foto</button>
 
     <div class="field full" style="margin-top:8px;"><label>Observações</label><textarea id="ql-obs-${i}" oninput="qlCampo(${i},'obs',this.value)">${escHtml(it.obs)}</textarea></div>
   </div>`;
@@ -13596,10 +13659,15 @@ function qlMedidasDiscoHtml(it, i){
         </div>
         <div class="ql-media"><span>Média</span><b id="ql-media-${i}-${k}">${mediaTexto(d.leituras)}</b></div>
         <div class="ql-alttotal"><span>Alt. total</span><input inputmode="decimal" value="${escHtml(d.altTotal||'')}" oninput="qlDiscoAltTotal(${i},${k},this.value)"></div>
+        <div class="ql-diam"><span>Diâm. ext.</span><input inputmode="decimal" value="${escHtml(d.de||'')}" oninput="qlDiscoDiam(${i},${k},'de',this.value)"></div>
+        <div class="ql-diam"><span>Diâm. int.</span><input inputmode="decimal" value="${escHtml(d.di||'')}" oninput="qlDiscoDiam(${i},${k},'di',this.value)"></div>
       </div>`).join('')}
   </div>
   <div class="grid2">
-    <div class="field"><label>Espessura do conjunto</label><input value="${escHtml(m.espessuraConjunto||'')}" oninput="qlMed(${i},'espessuraConjunto',this.value)"></div>
+    <div class="field"><label>Espessura do conjunto</label>
+      <div class="ql-calculado"><b id="ql-espessura-${i}">${(()=>{ const x = espessuraConjunto(m); return x == null ? '—' : numBR(x,2); })()}</b>
+        <span class="detail-sub" style="margin:0;">soma das alturas totais</span></div>
+    </div>
     <div class="field"><label>Dureza (4 leituras)</label>
       <div class="ql-leituras">
         ${[0,1,2,3].map(j=>`<input inputmode="decimal" value="${escHtml((m.dureza||[])[j]||'')}" placeholder="—" oninput="qlDureza(${i},${j},this.value)">`).join('')}
@@ -13669,6 +13737,7 @@ function qlMedicoes(i, tipo){
   else if(!it.medicoes) it.medicoes = medicoesVazias(esperado);
   if(esperado === 'discos'){
     it.medicoes.discos = it.medicoes.discos.map(d=> ({
+      de: (d && d.de) || '', di: (d && d.di) || '',
       leituras: Array.isArray(d && d.leituras) ? d.leituras.concat(['','','','']).slice(0,4) : ['','','',''],
       altTotal: (d && d.altTotal) || ''
     }));
@@ -13681,7 +13750,18 @@ function qlLeitura(i, k, j, v){
   qlMedicoes(i, 'discos').discos[k].leituras[j] = v;
   qlAtualizarMedia(i, k);
 }
-function qlDiscoAltTotal(i, k, v){ qlMedicoes(i, 'discos').discos[k].altTotal = v; }
+function qlDiscoAltTotal(i, k, v){
+  qlMedicoes(i, 'discos').discos[k].altTotal = v;
+  qlAtualizarEspessura(i);                 // a espessura do conjunto é a soma delas
+}
+function qlDiscoDiam(i, k, campo, v){ qlMedicoes(i, 'discos').discos[k][campo] = v; }
+function qlAtualizarEspessura(i){
+  const m = qlMedicoes(i, 'discos');
+  const soma = espessuraConjunto(m);
+  m.espessuraConjunto = soma == null ? '' : numBR(soma, 2);
+  const el = document.getElementById('ql-espessura-' + i);
+  if(el) el.textContent = soma == null ? '—' : numBR(soma, 2);
+}
 function qlDureza(i, j, v){
   qlMedicoes(i, 'discos').dureza[j] = v;
   const el = document.getElementById('ql-media-dureza-' + i);
@@ -13696,6 +13776,29 @@ function mediaTexto(leituras){
   const n = (leituras||[]).map(x=> parseFloat(String(x||'').replace(',','.'))).filter(x=> Number.isFinite(x));
   if(!n.length) return '—';
   return (n.reduce((a,b)=>a+b,0) / n.length).toLocaleString('pt-BR', { maximumFractionDigits:2 });
+}
+// A dica embaixo do peso bruto. Quando a embalagem daquele código está
+// cadastrada, ela mostra a conta e oferece preencher — o Luiz confere num
+// olhar em vez de somar de cabeça.
+function textoPesoBruto(it){
+  const s = pesoBrutoSugerido(it);
+  if(!s) return embalagemDoCodigo(it.itemCod) ? '' : 'Embalagem deste código não está cadastrada — digite o peso bruto.';
+  const jaIgual = parseFloat(String(it.pesoBruto||'').replace(',','.')) === Math.round(s.total*1000)/1000;
+  return 'Líquido + embalagem (' + numBR(s.embalagem, 3) + ' kg' + (s.emb && s.emb.codigo ? ', ' + escHtml(s.emb.codigo) : '') + ') = <b>' +
+         numBR(s.total, 3) + ' kg</b>' +
+         (jaIgual ? '' : ' · <span class="x" style="color:var(--accent);" onclick="qlUsarPesoBruto(' + (qlEdicao ? qlEdicao.itens.indexOf(it) : 0) + ')">usar</span>');
+}
+function qlAtualizarPesoBruto(i){
+  const el = document.getElementById('ql-pbdica-' + i);
+  if(el) el.innerHTML = textoPesoBruto(qlEdicao.itens[i]);
+}
+function qlUsarPesoBruto(i){
+  const s = pesoBrutoSugerido(qlEdicao.itens[i]);
+  if(!s) return;
+  qlEdicao.itens[i].pesoBruto = numBR(s.total, 3);
+  const inp = document.getElementById('ql-pb-' + i);
+  if(inp) inp.value = qlEdicao.itens[i].pesoBruto;
+  qlAtualizarPesoBruto(i);
 }
 function textoPesoTotal(it){
   const u = parseFloat(String(it.pesoUnit||'').replace(',','.'));
@@ -13794,6 +13897,18 @@ function qlUsarPedido(i, pedidoId, itemDbId){
 // ---------------------------------------------------------------------------
 // Fotos
 // ---------------------------------------------------------------------------
+function qlAdicionarExtra(i){
+  const it = qlEdicao.itens[i];
+  it.extras = it.extras || [];
+  it.extras.push({ rotulo:'' });
+  renderFormLiberacao();
+}
+function qlExtraRotulo(i, k, v){ qlEdicao.itens[i].extras[k].rotulo = v; }
+function qlRemoverExtra(i, k){
+  qlEdicao.itens[i].extras.splice(k,1);
+  delete qlArquivos[i + ':extra' + k];
+  renderFormLiberacao();
+}
 function qlFotoEscolhida(i, categoria, input){
   const chave = i + ':' + categoria;
   qlArquivos[chave] = Array.from(input.files || []);
@@ -13802,19 +13917,27 @@ function qlFotoEscolhida(i, categoria, input){
 }
 async function qlEnviarFotos(i, liberacaoId, item){
   const enviadas = [];
-  for(const c of QL_CATEGORIAS){
-    const arquivos = qlArquivos[i + ':' + c.id] || [];
+  const alvos = QL_CATEGORIAS.map(c=> ({ chave: c.id, categoria: c.id, rotulo: c.rotulo }))
+    .concat((item.extras||[]).map((ex, k)=> ({ chave: 'extra' + k, categoria: 'outra', rotulo: ex.rotulo || 'Foto' })));
+
+  for(const alvo of alvos){
+    const arquivos = qlArquivos[i + ':' + alvo.chave] || [];
     for(const f of arquivos){
       // A foto da caixa é uma por código: se já existe, nem sobe de novo.
-      if(c.id === 'caixa' && fotoDaCaixaDoCodigo(item.itemCod)) continue;
+      if(alvo.categoria === 'caixa' && fotoDaCaixaDoCodigo(item.itemCod)) continue;
       const ext = (f.name.split('.').pop() || 'jpg').toLowerCase();
-      const caminho = 'qualidade/' + liberacaoId + '/' + c.id + '/' + Date.now() + '-' + Math.random().toString(36).slice(2,8) + '.' + ext;
+      const caminho = 'qualidade/' + liberacaoId + '/' + alvo.categoria + '/' + Date.now() + '-' + Math.random().toString(36).slice(2,8) + '.' + ext;
       const { error } = await sb.storage.from(ANEXOS_BUCKET).upload(caminho, f, { upsert:false });
       if(error){ console.error('Foto não enviada:', error); showToast('Uma foto não subiu: ' + error.message); continue; }
       enviadas.push({
         liberacao_id: liberacaoId, item_id: item.itemId || null,
-        codigo_item: item.itemCod || null, categoria: c.id,
-        nome: f.name, path: caminho, tipo_arquivo: f.type || null, tamanho: f.size || null,
+        // Versão 8.3: SÓ a foto na caixa carrega o código do item — é ela, e
+        // só ela, que sobe para o cadastro daquele código. As outras ficam
+        // ligadas à liberação (e vão para a galeria do PV, logo abaixo).
+        codigo_item: alvo.categoria === 'caixa' ? (item.itemCod || null) : null,
+        categoria: alvo.categoria,
+        nome: alvo.rotulo + ' — ' + f.name, path: caminho,
+        tipo_arquivo: f.type || null, tamanho: f.size || null,
         criado_por: currentUser ? currentUser.id : null,
         criado_por_nome: (currentProfile && currentProfile.nome) || null,
       });
@@ -13823,13 +13946,81 @@ async function qlEnviarFotos(i, liberacaoId, item){
   if(enviadas.length){
     const { error } = await sb.from('qualidade_fotos').insert(enviadas);
     if(error) console.error('Fotos não registradas:', error);
+    await qlFotosParaGaleriaDoPedido(item, enviadas);
   }
   return enviadas.length;
+}
+
+// Versão 8.3 (pedido do usuário): as fotos da liberação aparecem também na
+// galeria do PV, na mesma pasta que o Comercial já usa (vendedor / cliente /
+// OC-ou-PV). O arquivo NÃO sobe de novo: a linha da galeria aponta para o
+// mesmo caminho no Storage.
+async function qlFotosParaGaleriaDoPedido(item, enviadas){
+  if(!item.pedidoId) return;                       // sem PV vinculado não há pasta
+  const p = pedidos.find(x=> x.dbId === item.pedidoId);
+  if(!p) return;
+  const payload = enviadas.map(f=>({
+    vendedor: (p.vendedor || '(sem vendedor)').trim(),
+    cliente: (p.nomeCliente || '(sem cliente)').trim(),
+    subpasta: (p.numeroOC || p.proposta || p.id || '').trim(),
+    pasta: (p.numeroOC || p.proposta || p.id || '').trim(),
+    pedido_id: p.dbId, tipo: 'outro',
+    nome: 'Qualidade · ' + f.nome, arquivo_path: f.path,
+    criado_por: currentUser ? currentUser.id : null,
+  }));
+  const { error } = await sb.from('galeria_midias').insert(payload);
+  if(error) console.warn('Fotos não foram para a galeria do pedido:', error.message || error);
+  else { try{ galeriaMidias = await fetchGaleria(); }catch(e){} }
 }
 
 // ---------------------------------------------------------------------------
 // Gravar
 // ---------------------------------------------------------------------------
+// Versão 8.3 — a liberação alimenta "Informações dos Jogos", jogo 1.
+//
+// A planilha dos jogos mede, por disco: diâmetro externo (de), diâmetro
+// interno (di), altura (al) e espessura (es). A liberação passa a dar os
+// quatro de graça:
+//   de ← diâmetro externo do disco      (campo novo na liberação)
+//   di ← diâmetro interno do disco      (campo novo na liberação)
+//   al ← média das quatro leituras      (a altura da lâmina medida)
+//   es ← altura total do disco          (e a soma delas é a espessura do
+//                                        conjunto, que a planilha já totaliza)
+//
+// Nada que já tenha sido digitado na planilha é sobrescrito: só entram os
+// campos que estiverem em branco lá.
+function jogoDaLiberacao(item, jogoAtual, numeroCq){
+  if(item.tipo !== 'discos') return jogoAtual || null;
+  const m = item.medicoes || {};
+  const discos = m.discos || [];
+  const base = Object.assign({}, jogoAtual || {});
+  const med = Array.isArray(base.med) ? base.med.map(j=> (j||[]).map(d=> Object.assign({}, d))) : [];
+  if(!med.length) med.push([{},{},{},{}]);
+  const jogo1 = med[0];
+  while(jogo1.length < 4) jogo1.push({});
+
+  const porEmBranco = (alvo, campo, valor)=>{
+    const v = String(valor == null ? '' : valor).trim();
+    if(!v) return;
+    if(String(alvo[campo] || '').trim()) return;   // já tem algo digitado: não encosta
+    alvo[campo] = v;
+  };
+  discos.slice(0,4).forEach((d, k)=>{
+    porEmBranco(jogo1[k], 'de', d.de);
+    porEmBranco(jogo1[k], 'di', d.di);
+    porEmBranco(jogo1[k], 'al', (d.leituras||[]).some(x=> String(x||'').trim()) ? mediaTexto(d.leituras) : '');
+    porEmBranco(jogo1[k], 'es', d.altTotal);
+  });
+  base.med = med;
+  base.n = Math.max(1, Number(base.n) || med.length);
+  if(!String(base.cliente||'').trim() && item.cliente) base.cliente = item.cliente;
+  if(!String(base.itemCod||'').trim() && item.itemCod) base.itemCod = item.itemCod;
+  if(!String(base.cq||'').trim() && numeroCq) base.cq = 'CQ.' + numeroCq;
+  // nada preenchido ainda? não cria planilha vazia
+  const temAlgo = med.some(j=> (j||[]).some(d=> ['de','di','al','es'].some(f=> String((d||{})[f]||'').trim())));
+  return temAlgo ? base : (jogoAtual || null);
+}
+
 function itemParaLinha(item, i, grupoId, certificadoId, status){
   return {
     id: item.id || (grupoId + '-' + (i+1)),
@@ -13844,6 +14035,8 @@ function itemParaLinha(item, i, grupoId, certificadoId, status){
     pedido_id: item.pedidoId || null, item_id: item.itemId || null,
     sem_pedido_motivo: item.pedidoId ? null : (item.semPedidoMotivo || null),
     medicoes: item.medicoes || null, conferencias: item.conferencias || null,
+    fotos_extras: item.extras && item.extras.length ? item.extras : null,
+    jogo: jogoDaLiberacao(item, item.jogo, null),
     aprovado: item.aprovado, espacador: item.espacador, obs: item.obs || null,
     status: status,
     criado_por: currentUser ? currentUser.id : null,
@@ -13923,6 +14116,7 @@ async function qlLancarConfirmado(){
   const linhas = itens.map((it,i)=>{
     const l = itemParaLinha(it, i, qlEdicao.grupoId, certId, 'liberado');
     l.num_cq = cert.cert;   // Versão 8.2: o Nº CQ é o do certificado, não se digita mais
+    l.jogo = jogoDaLiberacao(it, it.jogo, cert.cert);   // Versão 8.3: alimenta Informações dos Jogos
     l.liberado_em = agora;
     l.liberado_por = currentUser ? currentUser.id : null;
     l.liberado_por_nome = (currentProfile && currentProfile.nome) || null;
