@@ -630,6 +630,104 @@
   .pic-eng b{color:var(--text); font-weight:600;}
   .pic-eng .pic-eng-rot{font-weight:700; color:var(--text-muted); text-transform:uppercase; font-size:10px; letter-spacing:.4px;}
   /* ======================================================================
+     VERSÃO 8.1 — TELA DE LIBERAÇÃO (uso no chão de fábrica, pelo celular)
+     Pensada primeiro para o telefone: alvo de toque grande, uma coluna, e
+     as leituras numéricas em linha para preencher rápido com o teclado
+     numérico. No computador ela cresce, não muda de desenho.
+     ====================================================================== */
+  .ql-nav{display:flex; gap:6px; flex-wrap:wrap; margin-bottom:14px;}
+  .ql-nav .grupo-aba{cursor:pointer;}
+  .ql-cards{margin-bottom:14px;}
+  .ql-acao{
+    display:block; width:100%; margin:0 0 14px; padding:15px 18px;
+    font-size:15px; font-weight:700; text-align:center;
+  }
+  .ql-bloco{margin-bottom:14px;}
+  .ql-rascunho{
+    border:1px solid var(--border); border-radius:10px; padding:11px 13px;
+    margin-bottom:8px; cursor:pointer; background:var(--input-bg);
+  }
+  .ql-rascunho:hover{border-color:var(--accent);}
+  .ql-rascunho-topo{display:flex; align-items:center; gap:8px; flex-wrap:wrap;}
+
+  .ql-item-fechado{cursor:pointer; padding:13px 15px;}
+  .ql-item-fechado:hover{border-color:var(--accent);}
+  .ql-topo{display:flex; align-items:center; gap:12px; margin-bottom:12px;}
+  .ql-topo .x{cursor:pointer; font-weight:700;}
+  .ql-item{margin-bottom:14px;}
+  .ql-item-topo{display:flex; align-items:center; gap:10px; flex-wrap:wrap; margin-bottom:10px;}
+  .ql-item-topo .x{color:var(--erro); cursor:pointer; font-weight:700; margin-left:auto;}
+
+  .ql-tipo, .ql-simnao{display:flex; gap:5px;}
+  .ql-tipo button, .ql-simnao button{
+    background:var(--bg3); border:1px solid var(--border); color:var(--text-muted);
+    border-radius:999px; padding:7px 14px; font-size:12.5px; font-weight:600; cursor:pointer;
+  }
+  .ql-tipo button.sel, .ql-simnao button.sel{background:var(--accent); border-color:var(--accent); color:#fff;}
+
+  .ql-busca{margin-bottom:10px;}
+  .ql-achados{margin-top:6px;}
+  .ql-achado{
+    border:1px solid var(--border); border-radius:9px; padding:9px 11px;
+    margin-bottom:5px; cursor:pointer; display:flex; flex-direction:column; gap:2px;
+  }
+  .ql-achado:hover{border-color:var(--accent);}
+  .ql-vinculo{margin:6px 0 0; color:var(--ok);}
+
+  .ql-secao{
+    font-size:11px; font-weight:700; letter-spacing:.5px; text-transform:uppercase;
+    color:var(--text-muted); margin:16px 0 8px; padding-top:10px; border-top:1px dashed var(--border);
+  }
+
+  /* as quatro leituras de cada disco, lado a lado */
+  .ql-tabela-medidas{display:flex; flex-direction:column; gap:9px; margin-bottom:10px;}
+  .ql-disco{
+    display:grid; grid-template-columns:76px 1fr; gap:6px 10px; align-items:center;
+    border:1px solid var(--border); border-radius:10px; padding:9px 11px; background:var(--input-bg);
+  }
+  .ql-disco-nome{font-size:11.5px; font-weight:700; color:var(--text-muted); text-transform:uppercase;}
+  .ql-leituras{display:grid; grid-template-columns:repeat(4, minmax(0,1fr)); gap:5px;}
+  .ql-leituras input{text-align:center; padding:9px 4px;}
+  .ql-media, .ql-alttotal{display:flex; align-items:center; gap:7px; grid-column:1 / -1;}
+  .ql-media span, .ql-alttotal span{
+    font-size:10.5px; font-weight:700; letter-spacing:.4px; text-transform:uppercase;
+    color:var(--text-muted); min-width:66px;
+  }
+  .ql-media b{color:var(--accent); font-size:13.5px;}
+  .ql-alttotal input{max-width:120px;}
+
+  .ql-livre{display:grid; grid-template-columns:1fr 1fr auto; gap:7px; align-items:center; margin-bottom:6px;}
+  .ql-livre .x{color:var(--erro); cursor:pointer; font-weight:700; font-size:12px;}
+
+  .ql-check{
+    display:flex; align-items:flex-start; gap:9px; margin:0 0 9px;
+    font-size:13px; line-height:1.4; cursor:pointer;
+  }
+  .ql-check input{margin-top:2px; width:18px; height:18px; flex:0 0 auto;}
+
+  .ql-fotos{display:grid; grid-template-columns:repeat(auto-fit, minmax(190px,1fr)); gap:9px;}
+  .ql-foto{
+    display:flex; flex-direction:column; gap:5px;
+    border:1px dashed var(--border); border-radius:10px; padding:10px 11px;
+  }
+  .ql-foto > span:first-child{font-size:12px; font-weight:600;}
+  .ql-aviso-foto{
+    margin:0 0 9px; padding:9px 11px; border-radius:9px; font-weight:600;
+    background:rgba(234,179,8,.12); border:1px solid var(--accent); color:var(--text);
+  }
+
+  .ql-botoes{display:flex; flex-direction:column; gap:9px; margin:16px 0 28px;}
+  .ql-botoes .btn{width:100%; padding:14px 18px; font-size:14px; font-weight:700; justify-content:center;}
+
+  @media (min-width: 760px){
+    .ql-acao{width:auto; min-width:280px;}
+    .ql-disco{grid-template-columns:76px 1fr 160px 190px;}
+    .ql-media, .ql-alttotal{grid-column:auto;}
+    .ql-botoes{flex-direction:row; justify-content:flex-end;}
+    .ql-botoes .btn{width:auto;}
+  }
+
+  /* ======================================================================
      VERSÃO 8.0 — MÓDULO QUALIDADE
      O CSS abaixo veio do app de Controle de Certificados, inteiro, com duas
      mudanças: a fonte embutida saiu (185 KB que o Comercial não precisa) e
@@ -2747,7 +2845,15 @@
     <section id="tab-qualidade" style="display:none">
       <h1 class="titulo">Qualidade</h1>
       <div class="subhead" style="margin-bottom:12px;">Certificados, embalagens e liberação de peças. Os dados são os mesmos para toda a equipe — não ficam mais guardados num navegador só.</div>
-      <div class="detail-sub" id="q-carregando">Carregando o módulo de Qualidade...</div>
+      <div class="ql-nav" id="ql-nav"></div>
+
+      <div id="ql-area-liberacao">
+        <div id="ql-inicio"></div>
+        <div id="ql-form" style="display:none;"></div>
+      </div>
+
+      <div id="ql-area-certificados" style="display:none;">
+        <div class="detail-sub" id="q-carregando">Carregando certificados...</div>
     <div id="q-raiz">
       <div class="q-cabecalho">
         <div class="tabs" role="tablist" aria-label="Áreas da Qualidade">
@@ -3046,6 +3152,7 @@
 </div>
 <div class="toast" id="q-toast" role="status" aria-live="polite"></div>
     </div>
+      </div>
     </section>
 
     <section id="tab-configuracoes" style="display:none">
@@ -3175,7 +3282,7 @@
    ═══════════════════════════════════════════════════════════════ */
 // Versão exibida discretamente na barra lateral (ver #brand-version) — só
 // precisa trocar aqui quando lançar uma atualização nova.
-const APP_VERSION = '8.0';
+const APP_VERSION = '8.1';
 const SUPABASE_URL = 'https://chcckzziyrvdyjyxncgv.supabase.co';
 const SUPABASE_ANON_KEY = 'sb_publishable_3DRYi8H-u1HZHpaILRTGFg_rUw4WznA';
 const ANEXOS_BUCKET = 'anexos-pedidos';
@@ -3256,7 +3363,14 @@ const PERMISSOES_CATALOGO = [
   { chave: 'alterar_cadastro_itens', label: 'Alterar cadastro de itens (discos / fundidos)', padraoLigado: true },
   { chave: 'editar_valor', label: 'Editar valor de item já lançado', padraoLigado: true },
   // Versão 6.6 — aba Engenharia
-  { chave: 'marcar_instrucao_processo', label: 'Marcar instrução de processo como feita (aba Engenharia)', padraoLigado: false }
+  { chave: 'marcar_instrucao_processo', label: 'Marcar instrução de processo como feita (aba Engenharia)', padraoLigado: false },
+  // Versão 8.0 — módulo Qualidade
+  { chave: 'ver_qualidade', label: 'Ver o módulo Qualidade', padraoLigado: false },
+  { chave: 'alterar_qualidade', label: 'Registrar liberação, certificado e embalagem (Qualidade)', padraoLigado: false },
+  // Versão 8.1 — separa quem LIBERA de quem emite CERTIFICADO. Sem esta
+  // permissão, a conta enxerga só a tela de liberação; com ela, enxerga
+  // também certificados, embalagens e a planilha dos jogos.
+  { chave: 'qualidade_certificados', label: 'Qualidade: certificados, embalagens e planilha dos jogos', padraoLigado: false }
 ];
 
 // ──────────────────────────────────────────────────────────────────────────
@@ -4826,6 +4940,9 @@ async function recarregarCadastros(){
   if(mods !== null) modelosEngenharia = mods;
   if(sync !== null) engenhariaSync = sync;
   indexarModelosEngenharia();
+  // Versão 8.1 — liberações e fotos da Qualidade (degrada sozinho se a
+  // migracao_8_0/8_1 ainda não rodou).
+  await carregarLiberacoes();
 }
 // Normaliza um código de item pra comparar (sem diferenciar maiúscula/
 // minúscula e ignorando espaço nas pontas) — mesma regra da trava de
@@ -6248,7 +6365,9 @@ function irParaAba(tab){
   if(tab === 'engenharia') renderEngenharia();
   // Versão 8.0: a Qualidade só se monta quando alguém abre a aba — os 2,1 MB
   // de anexos dela não pesam pra quem nunca entra aqui.
-  if(tab === 'qualidade') abrirQualidade();
+  // Versão 8.1: e quem só faz liberação (o Luiz) nunca chega a baixar nada
+  // disso, porque a tela dele não usa a planilha nem os desenhos.
+  if(tab === 'qualidade') abrirAreaQualidade();
   fecharSidebarMobile();
 }
 function atualizarBreadcrumb(tab){
@@ -8286,13 +8405,10 @@ async function renderPainel(){
   // Versão 4.9: pedido "finalizado" também sai daqui (pedido do usuário —
   // finalizar não deve deixar o pedido aparecendo como atrasado).
   const hoje = new Date().toISOString().slice(0,10);
-  const pedidosEmAtraso = pedidos.filter(p=>{
-    if(p.cancelado) return false;
-    if(p.finalizado) return false;
-    const faturadoTotal = isSemNota(p) ? computeSemNotaStatus(p)==='total' : computeNotaStatus(p)==='total';
-    if(faturadoTotal) return false;
-    return (p.itens||[]).some(it=> it.dataEntrega && it.dataEntrega < hoje && situacaoItem(p, it) === 'Em produção');
-  });
+  // Versão 8.1: a conta saiu daqui pra `pedidosEmAtrasoLista()` e esta tela
+  // passou a chamá-la. É o que garante que o número do Painel e o do card da
+  // Qualidade sejam sempre o mesmo — não existem duas contas pra manter.
+  const pedidosEmAtraso = pedidosEmAtrasoLista();
   document.getElementById('painel-atraso').textContent = pedidosEmAtraso.length;
 
   const wrapAtraso = document.getElementById('painel-lista-atraso');
@@ -13086,6 +13202,726 @@ async function qCarregarAnexos(){
     }
   }
   qAnexosProntos = true;
+}
+
+// ===========================================================================
+// VERSÃO 8.1 — LIBERAÇÃO DE PEÇAS (a tela de quem libera)
+// ===========================================================================
+// Esta é a tela que o Luiz usa no chão de fábrica, pelo celular. Ela não faz
+// parte do app de Qualidade portado: é código nativo daqui, usando os
+// componentes do Prometals Pedidos, e grava nas MESMAS tabelas
+// (`qualidade_liberacoes`, `qualidade_certificados`, `qualidade_fotos`) que o
+// Caio enxerga do outro lado.
+//
+// O desenho segue as duas folhas de papel que já existem:
+//   "Liberações de Terceiros" (peças) e a folha de liberação de discos.
+//
+// Quem vê o quê: os dois usam o papel `qualidade`. Quem tem a permissão
+// `qualidade_certificados` (o Caio) enxerga também as telas de certificados,
+// embalagens e a planilha dos jogos. Quem não tem (o Luiz) enxerga só esta.
+// ===========================================================================
+
+function podeVerCertificadosQualidade(){
+  return isAdmin() || temPermissao('qualidade_certificados');
+}
+
+// ---------------------------------------------------------------------------
+// Os números dos cards. São os MESMOS do Painel — a conta foi extraída para cá
+// e o Painel passou a chamar estas funções, pra nunca aparecer um número
+// diferente em cada tela.
+// ---------------------------------------------------------------------------
+function pedidosEmAtrasoLista(){
+  const hoje = hojeISO();
+  return pedidos.filter(p=>{
+    if(p.cancelado || p.finalizado) return false;
+    const faturadoTotal = isSemNota(p) ? computeSemNotaStatus(p)==='total' : computeNotaStatus(p)==='total';
+    if(faturadoTotal) return false;
+    return (p.itens||[]).some(it=> it.dataEntrega && it.dataEntrega < hoje && situacaoItem(p, it) === 'Em produção');
+  });
+}
+function pedidosEmProducaoLista(){
+  return pedidos.filter(p=>{
+    if(p.cancelado || p.finalizado) return false;
+    return (p.itens||[]).some(it=> situacaoItem(p, it) === 'Em produção');
+  });
+}
+function liberacoesDoMes(){
+  const mes = hojeISO().slice(0,7);
+  return qLiberacoes.filter(l=> l.status === 'liberado' && String(l.liberado_em||'').slice(0,7) === mes);
+}
+
+// ---------------------------------------------------------------------------
+// Dados
+// ---------------------------------------------------------------------------
+let qLiberacoes = [];                 // tudo que existe em qualidade_liberacoes
+let qFotosPorCodigo = new Map();      // código normalizado -> [fotos]
+let qlEdicao = null;                  // o lançamento aberto agora
+let qlAberto = 0;                     // qual item está expandido (um por vez, no celular)
+let qlArquivos = {};                  // "<idx>:<categoria>" -> File[] ainda não enviados
+
+const QL_CATEGORIAS = [
+  { id:'bruta',      rotulo:'Peça bruta' },
+  { id:'usinada',    rotulo:'Peça usinada' },
+  { id:'individual', rotulo:'Peça individual' },
+  { id:'caixa',      rotulo:'Foto na caixa' },
+  { id:'palete',     rotulo:'Palete fechado' },
+];
+const QL_CONFERENCIAS = [
+  { id:'oleo',      rotulo:'Aplicar óleo protetivo (se solicitado)' },
+  { id:'embalar',   rotulo:'Embalar as peças, ordenadas conforme padrão' },
+  { id:'expedicao', rotulo:'Encaminhar peças e embalagem para a expedição' },
+];
+
+async function carregarLiberacoes(){
+  try{
+    const { data, error } = await sb.from('qualidade_liberacoes').select('*').order('atualizado', { ascending:false });
+    if(error){ console.warn('Liberações indisponíveis (rodou a migracao_8_0/8_1?):', error.message||error); return; }
+    qLiberacoes = data || [];
+  }catch(e){ console.warn('Liberações indisponíveis:', e); }
+  try{
+    const { data, error } = await sb.from('qualidade_fotos').select('*');
+    if(error){ console.warn('Fotos da Qualidade indisponíveis:', error.message||error); return; }
+    qFotosPorCodigo = new Map();
+    (data||[]).forEach(f=>{
+      const c = normCodigo(f.codigo_item);
+      if(!c) return;
+      if(!qFotosPorCodigo.has(c)) qFotosPorCodigo.set(c, []);
+      qFotosPorCodigo.get(c).push(f);
+    });
+  }catch(e){ console.warn('Fotos da Qualidade indisponíveis:', e); }
+}
+// A foto da caixa é por CÓDIGO: tirada uma vez, vale pra sempre. É isso que
+// permite avisar "já consta no cadastro do item, não precisa de novo".
+function fotoDaCaixaDoCodigo(codigo){
+  return (qFotosPorCodigo.get(normCodigo(codigo)) || []).find(f=> f.categoria === 'caixa') || null;
+}
+
+// ---------------------------------------------------------------------------
+// Tela inicial — os três cards e os dois atalhos do seu desenho
+// ---------------------------------------------------------------------------
+function renderQualidadeLuiz(){
+  const el = document.getElementById('ql-inicio');
+  if(!el) return;
+  const atraso = pedidosEmAtrasoLista().length;
+  const producao = pedidosEmProducaoLista().length;
+  const mes = liberacoesDoMes().length;
+  const naoFinalizadas = qlGruposRascunho();
+
+  el.innerHTML = `
+    <div class="painel-grid ql-cards">
+      <div class="painel-card${atraso ? ' alerta' : ''}">
+        <div class="label">Pedidos em atraso</div><div class="valor">${atraso}</div>
+      </div>
+      <div class="painel-card">
+        <div class="label">Pedidos em produção</div><div class="valor">${producao}</div>
+      </div>
+      <div class="painel-card">
+        <div class="label">Liberações no mês</div><div class="valor">${mes}</div>
+      </div>
+    </div>
+
+    <button class="btn ql-acao" type="button" onclick="abrirLiberacao()">Fazer liberação</button>
+
+    <div class="panel ql-bloco">
+      <h2 class="secao">Liberações não finalizadas</h2>
+      ${naoFinalizadas.length ? naoFinalizadas.map(g=>`
+        <div class="ql-rascunho" onclick="abrirLiberacao('${jsAttr(g.grupoId)}')">
+          <div class="ql-rascunho-topo">
+            <strong>${escHtml(g.titulo)}</strong>
+            <span class="chip item">${g.itens} ${g.itens===1?'item':'itens'}</span>
+          </div>
+          <div class="detail-sub" style="margin:2px 0 0;">${escHtml(g.resumo)}</div>
+          <div class="detail-sub" style="margin:2px 0 0;">Salva em ${escHtml(g.quando)}</div>
+        </div>`).join('')
+        : '<div class="detail-sub" style="margin:0;">Nenhuma liberação em aberto. Tudo que você começou foi lançado.</div>'}
+    </div>
+
+    <button class="btn secondary ql-acao" type="button" onclick="irParaAba('cadastros-discos')">Cadastro dos itens</button>
+  `;
+}
+// Rascunhos agrupados por lançamento (o `grupo_id` é o que mantém os itens
+// de um mesmo lançamento juntos antes de existir certificado).
+function qlGruposRascunho(){
+  const meus = qLiberacoes.filter(l=> l.status === 'rascunho');
+  const porGrupo = new Map();
+  meus.forEach(l=>{
+    const g = l.grupo_id || l.id;
+    if(!porGrupo.has(g)) porGrupo.set(g, []);
+    porGrupo.get(g).push(l);
+  });
+  return [...porGrupo.entries()].map(([grupoId, itens])=>{
+    itens.sort((a,b)=> (a.seq||0)-(b.seq||0));
+    const p = itens[0] || {};
+    const codigos = itens.map(i=> i.item_cod).filter(Boolean);
+    return {
+      grupoId,
+      itens: itens.length,
+      titulo: p.cliente || codigos[0] || 'Liberação sem identificação',
+      resumo: [codigos.join(', '), p.pv ? 'PV ' + p.pv : '', p.op ? 'OP ' + p.op : ''].filter(Boolean).join(' · ') || '—',
+      quando: p.atualizado ? new Date(p.atualizado).toLocaleString('pt-BR') : '—',
+    };
+  }).sort((a,b)=> b.quando.localeCompare(a.quando));
+}
+
+// ---------------------------------------------------------------------------
+// O formulário
+// ---------------------------------------------------------------------------
+function qlItemVazio(tipo){
+  return {
+    id: null, tipo: tipo || 'pecas',
+    pv:'', op:'', itemCod:'', cliente:'', descricao:'',
+    qtd:'', pesoUnit:'', pesoLiq:'', pesoBruto:'', volume:'', qtdJogos:'', numCq:'',
+    pedidoId:null, itemId:null, semPedidoMotivo:'',
+    medicoes: medicoesVazias(tipo || 'pecas'),
+    conferencias: { oleo:false, embalar:false, expedicao:false },
+    aprovado: null, espacador: null, obs:'',
+  };
+}
+function medicoesVazias(tipo){
+  if(tipo === 'discos'){
+    return {
+      altLamina:'', tolLamina:'', altTotal:'', tolTotal:'', espessuraConjunto:'',
+      discos: [1,2,3,4].map(()=> ({ leituras:['','','',''], altTotal:'' })),
+      dureza: ['','','',''],
+    };
+  }
+  return { livres: [] };   // peças: campos nomeados por quem preenche
+}
+
+function abrirLiberacao(grupoId){
+  if(!podeAlterarQualidade()){ showToast('Você não tem permissão para registrar liberação.'); return; }
+  qlArquivos = {};
+  if(grupoId){
+    const linhas = qLiberacoes.filter(l=> (l.grupo_id || l.id) === grupoId && l.status === 'rascunho')
+                              .sort((a,b)=> (a.seq||0)-(b.seq||0));
+    qlEdicao = { grupoId, itens: linhas.map(linhaParaItem) };
+    if(!qlEdicao.itens.length) qlEdicao.itens = [qlItemVazio('pecas')];
+    qlAberto = 0;
+  }else{
+    qlEdicao = { grupoId: 'g' + Date.now().toString(36) + Math.random().toString(36).slice(2,6),
+                 itens: [qlItemVazio('pecas')] };
+    qlAberto = 0;
+  }
+  document.getElementById('ql-inicio').style.display = 'none';
+  document.getElementById('ql-form').style.display = '';
+  renderFormLiberacao();
+}
+function linhaParaItem(l){
+  return {
+    id: l.id, tipo: l.tipo || 'pecas',
+    pv: l.pv||'', op: l.op||'', itemCod: l.item_cod||'', cliente: l.cliente||'', descricao: l.descricao||'',
+    qtd: l.qtd||'', pesoUnit: l.peso_unit||'', pesoLiq: l.peso_liq||'', pesoBruto: l.peso_bruto||'',
+    volume: l.volume||'', qtdJogos: l.qtd_jogos||'', numCq: l.num_cq||'',
+    pedidoId: l.pedido_id||null, itemId: l.item_id||null, semPedidoMotivo: l.sem_pedido_motivo||'',
+    medicoes: l.medicoes || medicoesVazias(l.tipo||'pecas'),
+    conferencias: l.conferencias || { oleo:false, embalar:false, expedicao:false },
+    aprovado: l.aprovado, espacador: l.espacador, obs: l.obs||'',
+  };
+}
+function fecharLiberacao(){
+  qlEdicao = null; qlArquivos = {};
+  document.getElementById('ql-form').style.display = 'none';
+  document.getElementById('ql-inicio').style.display = '';
+  renderQualidadeLuiz();
+}
+
+function renderFormLiberacao(){
+  const el = document.getElementById('ql-form');
+  if(!el || !qlEdicao) return;
+  el.innerHTML = `
+    <div class="ql-topo">
+      <span class="x" style="color:var(--text-muted);" onclick="fecharLiberacao()">← voltar</span>
+      <strong>Liberação</strong>
+      <span class="detail-sub" style="margin:0 0 0 auto;">${qlEdicao.itens.length} ${qlEdicao.itens.length===1?'item':'itens'}</span>
+    </div>
+    ${qlEdicao.itens.map((it,i)=> i === qlAberto ? qlItemHtml(it, i) : qlItemFechadoHtml(it, i)).join('')}
+    <div class="ql-botoes">
+      <button class="btn secondary" type="button" onclick="qlAdicionarItem()">+ Adicionar outro item</button>
+      <button class="btn secondary" type="button" onclick="qlSalvarRascunho()">Salvar e continuar depois</button>
+      <button class="btn" type="button" onclick="qlLancar()">Lançar liberação</button>
+    </div>
+  `;
+  aplicarIcones(el);
+}
+
+// Com vários itens no mesmo lançamento, o formulário inteiro de cada um
+// deixaria a tela com dezenas de milhares de pixels de rolagem no celular.
+// Então só um fica aberto por vez; os outros viram uma linha com o resumo,
+// e nada do que foi digitado se perde (está tudo em memória).
+function qlItemFechadoHtml(it, i){
+  const falta = [];
+  if(!it.itemCod) falta.push('código');
+  if(!it.cliente) falta.push('cliente');
+  if(!it.op) falta.push('OP');
+  return `
+  <div class="panel ql-item ql-item-fechado" data-idx="${i}" onclick="qlAbrirItem(${i})">
+    <div class="ql-item-topo" style="margin:0;">
+      <h2 class="secao" style="margin:0;">Liberação ${String(i+1).padStart(2,'0')}</h2>
+      <span class="chip item">${it.tipo === 'discos' ? 'Discos' : 'Peças'}</span>
+      ${falta.length ? `<span class="chip pendente">falta ${escHtml(falta.join(', '))}</span>` : '<span class="chip total">completo</span>'}
+    </div>
+    <div class="detail-sub" style="margin:6px 0 0;">${escHtml([it.itemCod, it.cliente, it.op ? 'OP ' + it.op : ''].filter(Boolean).join(' · ') || 'ainda em branco')}</div>
+  </div>`;
+}
+function qlAbrirItem(i){
+  qlAberto = i;
+  renderFormLiberacao();
+  const el = document.querySelector('.ql-item[data-idx="' + i + '"]');
+  if(el) el.scrollIntoView({ block:'start', behavior:'smooth' });
+}
+function qlItemHtml(it, i){
+  const disco = it.tipo === 'discos';
+  const fotoCaixa = fotoDaCaixaDoCodigo(it.itemCod);
+  return `
+  <div class="panel ql-item" data-idx="${i}">
+    <div class="ql-item-topo">
+      <h2 class="secao" style="margin:0;">Liberação ${String(i+1).padStart(2,'0')}</h2>
+      <div class="ql-tipo">
+        <button type="button" class="${disco?'':'sel'}" onclick="qlTrocarTipo(${i},'pecas')">Peças (terceiros)</button>
+        <button type="button" class="${disco?'sel':''}" onclick="qlTrocarTipo(${i},'discos')">Discos</button>
+      </div>
+      ${qlEdicao.itens.length > 1 ? `<span class="x" onclick="qlRemoverItem(${i})">remover</span>` : ''}
+    </div>
+
+    <div class="field full ql-busca">
+      <label>Buscar o pedido (PV, ordem de compra ou código)</label>
+      <div style="display:flex; gap:8px;">
+        <input id="ql-busca-${i}" placeholder="ex: 1147, OC-77412 ou 17TF2528-1" value="">
+        <button class="btn small secondary" type="button" onclick="qlBuscarPedido(${i})">Buscar</button>
+      </div>
+      <div id="ql-achados-${i}" class="ql-achados"></div>
+    </div>
+
+    <div class="grid2">
+      <div class="field"><label>PV</label><input id="ql-pv-${i}" value="${escHtml(it.pv)}" oninput="qlCampo(${i},'pv',this.value)"></div>
+      <div class="field"><label>OP</label><input id="ql-op-${i}" value="${escHtml(it.op)}" oninput="qlCampo(${i},'op',this.value)"></div>
+      <div class="field"><label>Código do item</label><input id="ql-cod-${i}" value="${escHtml(it.itemCod)}" oninput="qlCampo(${i},'itemCod',this.value)"></div>
+      <div class="field"><label>Cliente</label><input id="ql-cli-${i}" value="${escHtml(it.cliente)}" oninput="qlCampo(${i},'cliente',this.value)"></div>
+      <div class="field full"><label>Item / descrição</label><input id="ql-desc-${i}" value="${escHtml(it.descricao)}" oninput="qlCampo(${i},'descricao',this.value)"></div>
+    </div>
+
+    ${it.pedidoId ? `<div class="detail-sub ql-vinculo">Vinculado ao pedido do Comercial — cliente, item e quantidade vieram de lá.</div>`
+      : `<div class="field full"><label>Sem pedido no Comercial? Diga o motivo</label>
+           <input id="ql-motivo-${i}" value="${escHtml(it.semPedidoMotivo)}" placeholder="ex: peça avulsa, retrabalho, amostra" oninput="qlCampo(${i},'semPedidoMotivo',this.value)"></div>`}
+
+    <div class="grid2" style="margin-top:8px;">
+      <div class="field"><label>${disco ? 'Quantidade' : 'Quantidade de peças'}</label><input id="ql-qtd-${i}" value="${escHtml(it.qtd)}" oninput="qlCampo(${i},'qtd',this.value)"></div>
+      <div class="field"><label>Peso unitário</label><input id="ql-pu-${i}" value="${escHtml(it.pesoUnit)}" oninput="qlCampo(${i},'pesoUnit',this.value); qlPesoTotal(${i})"></div>
+      <div class="field"><label>Peso líquido</label><input id="ql-pl-${i}" value="${escHtml(it.pesoLiq)}" oninput="qlCampo(${i},'pesoLiq',this.value)"></div>
+      <div class="field"><label>Peso bruto</label><input id="ql-pb-${i}" value="${escHtml(it.pesoBruto)}" oninput="qlCampo(${i},'pesoBruto',this.value)"></div>
+      <div class="field"><label>Qtd. embalagem</label><input id="ql-emb-${i}" value="${escHtml(it.volume)}" placeholder="ex: 1 pallet, 1 caixa" oninput="qlCampo(${i},'volume',this.value)"></div>
+      ${disco ? `<div class="field"><label>Qtd. jogos</label><input id="ql-jog-${i}" value="${escHtml(it.qtdJogos)}" oninput="qlCampo(${i},'qtdJogos',this.value)"></div>` : ''}
+      <div class="field"><label>Nº CQ</label><input id="ql-cq-${i}" value="${escHtml(it.numCq)}" placeholder="sai do certificado ao lançar" oninput="qlCampo(${i},'numCq',this.value)"></div>
+    </div>
+    <div class="detail-sub" id="ql-pesototal-${i}" style="margin:4px 0 0;">${textoPesoTotal(it)}</div>
+
+    ${disco ? qlMedidasDiscoHtml(it, i) : qlMedidasPecaHtml(it, i)}
+
+    <div class="ql-secao">Conferências</div>
+    ${QL_CONFERENCIAS.map(c=>`
+      <label class="ql-check"><input type="checkbox" ${it.conferencias[c.id]?'checked':''} onchange="qlConferencia(${i},'${c.id}',this.checked)"> ${escHtml(c.rotulo)}</label>`).join('')}
+
+    <div class="ql-secao">Fotos</div>
+    ${fotoCaixa ? `<div class="detail-sub ql-aviso-foto">Este item já tem foto da caixa no cadastro — não precisa tirar nem registrar de novo.</div>` : ''}
+    <div class="ql-fotos">
+      ${QL_CATEGORIAS.filter(c=> c.id !== 'caixa' || !fotoCaixa).map(c=>`
+        <label class="ql-foto">
+          <span>${escHtml(c.rotulo)}</span>
+          <input type="file" accept="image/*" capture="environment" multiple onchange="qlFotoEscolhida(${i},'${c.id}',this)">
+          <span class="detail-sub" id="ql-foto-${i}-${c.id}" style="margin:0;"></span>
+        </label>`).join('')}
+    </div>
+
+    <div class="field full" style="margin-top:8px;"><label>Observações</label><textarea id="ql-obs-${i}" oninput="qlCampo(${i},'obs',this.value)">${escHtml(it.obs)}</textarea></div>
+  </div>`;
+}
+
+// --- medidas de disco: exatamente os campos da folha de liberação ---------
+function qlMedidasDiscoHtml(it, i){
+  const m = it.medicoes || medicoesVazias('discos');
+  return `
+  <div class="ql-secao">Medidas do disco</div>
+  <div class="grid2">
+    <div class="field"><label>Alt. lâmina</label><input value="${escHtml(m.altLamina||'')}" oninput="qlMed(${i},'altLamina',this.value)"></div>
+    <div class="field"><label>Tolerância</label><input value="${escHtml(m.tolLamina||'')}" placeholder="ex: +0,5" oninput="qlMed(${i},'tolLamina',this.value)"></div>
+    <div class="field"><label>Alt. total</label><input value="${escHtml(m.altTotal||'')}" oninput="qlMed(${i},'altTotal',this.value)"></div>
+    <div class="field"><label>Tolerância</label><input value="${escHtml(m.tolTotal||'')}" placeholder="ex: +0,50" oninput="qlMed(${i},'tolTotal',this.value)"></div>
+  </div>
+  <div class="ql-tabela-medidas">
+    ${(m.discos||[]).map((d, k)=>`
+      <div class="ql-disco">
+        <div class="ql-disco-nome">Disco ${String(k+1).padStart(2,'0')}</div>
+        <div class="ql-leituras">
+          ${[0,1,2,3].map(j=>`<input inputmode="decimal" value="${escHtml(d.leituras[j]||'')}" placeholder="—" oninput="qlLeitura(${i},${k},${j},this.value)">`).join('')}
+        </div>
+        <div class="ql-media"><span>Média</span><b id="ql-media-${i}-${k}">${mediaTexto(d.leituras)}</b></div>
+        <div class="ql-alttotal"><span>Alt. total</span><input inputmode="decimal" value="${escHtml(d.altTotal||'')}" oninput="qlDiscoAltTotal(${i},${k},this.value)"></div>
+      </div>`).join('')}
+  </div>
+  <div class="grid2">
+    <div class="field"><label>Espessura do conjunto</label><input value="${escHtml(m.espessuraConjunto||'')}" oninput="qlMed(${i},'espessuraConjunto',this.value)"></div>
+    <div class="field"><label>Dureza (4 leituras)</label>
+      <div class="ql-leituras">
+        ${[0,1,2,3].map(j=>`<input inputmode="decimal" value="${escHtml((m.dureza||[])[j]||'')}" placeholder="—" oninput="qlDureza(${i},${j},this.value)">`).join('')}
+      </div>
+      <div class="detail-sub" style="margin:4px 0 0;">Média <b id="ql-media-dureza-${i}">${mediaTexto(m.dureza)}</b></div>
+    </div>
+  </div>
+  <div class="grid2">
+    <div class="field"><label>Enviar espaçador</label>
+      <div class="ql-simnao">
+        <button type="button" class="${it.espacador===true?'sel':''}" onclick="qlSimNao(${i},'espacador',true)">Sim</button>
+        <button type="button" class="${it.espacador===false?'sel':''}" onclick="qlSimNao(${i},'espacador',false)">Não</button>
+      </div>
+    </div>
+    <div class="field"><label>Aprovado</label>
+      <div class="ql-simnao">
+        <button type="button" class="${it.aprovado===true?'sel':''}" onclick="qlSimNao(${i},'aprovado',true)">Sim</button>
+        <button type="button" class="${it.aprovado===false?'sel':''}" onclick="qlSimNao(${i},'aprovado',false)">Não</button>
+      </div>
+    </div>
+  </div>`;
+}
+
+// --- medidas de peça: campos livres, nomeados por quem preenche ----------
+function qlMedidasPecaHtml(it, i){
+  const livres = (it.medicoes && it.medicoes.livres) || [];
+  return `
+  <div class="ql-secao">Medidas da peça</div>
+  <div class="detail-sub" style="margin:-4px 0 8px;">Acrescente as medidas que o desenho pedir — você dá o nome de cada uma.</div>
+  <div id="ql-livres-${i}">
+    ${livres.map((l, k)=>`
+      <div class="ql-livre">
+        <input placeholder="Medida (ex: comprimento)" value="${escHtml(l.nome||'')}" oninput="qlLivre(${i},${k},'nome',this.value)">
+        <input placeholder="Valor" inputmode="decimal" value="${escHtml(l.valor||'')}" oninput="qlLivre(${i},${k},'valor',this.value)">
+        <span class="x" onclick="qlRemoverLivre(${i},${k})">remover</span>
+      </div>`).join('')}
+  </div>
+  <button class="btn small secondary" type="button" onclick="qlAdicionarLivre(${i})">+ Adicionar medida</button>
+  <div class="grid2" style="margin-top:10px;">
+    <div class="field"><label>Aprovado</label>
+      <div class="ql-simnao">
+        <button type="button" class="${it.aprovado===true?'sel':''}" onclick="qlSimNao(${i},'aprovado',true)">Sim</button>
+        <button type="button" class="${it.aprovado===false?'sel':''}" onclick="qlSimNao(${i},'aprovado',false)">Não</button>
+      </div>
+    </div>
+  </div>`;
+}
+
+// ---------------------------------------------------------------------------
+// Edição em memória (nada vai ao banco antes de salvar ou lançar)
+// ---------------------------------------------------------------------------
+function qlCampo(i, campo, valor){ if(qlEdicao) qlEdicao.itens[i][campo] = valor; }
+function qlConferencia(i, id, v){ qlEdicao.itens[i].conferencias[id] = !!v; }
+function qlSimNao(i, campo, v){
+  qlEdicao.itens[i][campo] = (qlEdicao.itens[i][campo] === v) ? null : v;   // clicar de novo desmarca
+  renderFormLiberacao();
+}
+function qlMed(i, campo, v){ qlEdicao.itens[i].medicoes[campo] = v; }
+function qlLeitura(i, k, j, v){
+  qlEdicao.itens[i].medicoes.discos[k].leituras[j] = v;
+  qlAtualizarMedia(i, k);
+}
+function qlDiscoAltTotal(i, k, v){ qlEdicao.itens[i].medicoes.discos[k].altTotal = v; }
+function qlDureza(i, j, v){
+  qlEdicao.itens[i].medicoes.dureza[j] = v;
+  const el = document.getElementById('ql-media-dureza-' + i);
+  if(el) el.textContent = mediaTexto(qlEdicao.itens[i].medicoes.dureza);
+}
+function qlAtualizarMedia(i, k){
+  const el = document.getElementById('ql-media-' + i + '-' + k);
+  if(el) el.textContent = mediaTexto(qlEdicao.itens[i].medicoes.discos[k].leituras);
+}
+// Média das leituras preenchidas. Aceita vírgula (é como se escreve no papel).
+function mediaTexto(leituras){
+  const n = (leituras||[]).map(x=> parseFloat(String(x||'').replace(',','.'))).filter(x=> Number.isFinite(x));
+  if(!n.length) return '—';
+  return (n.reduce((a,b)=>a+b,0) / n.length).toLocaleString('pt-BR', { maximumFractionDigits:2 });
+}
+function textoPesoTotal(it){
+  const u = parseFloat(String(it.pesoUnit||'').replace(',','.'));
+  const q = parseFloat(String(it.qtd||'').replace(',','.'));
+  return (Number.isFinite(u) && Number.isFinite(q))
+    ? 'Peso total: ' + (u*q).toLocaleString('pt-BR', { maximumFractionDigits:3 }) + ' kg (peso unitário × quantidade)'
+    : '';
+}
+function qlPesoTotal(i){
+  const el = document.getElementById('ql-pesototal-' + i);
+  if(el) el.textContent = textoPesoTotal(qlEdicao.itens[i]);
+}
+function qlAdicionarLivre(i){
+  qlEdicao.itens[i].medicoes.livres = qlEdicao.itens[i].medicoes.livres || [];
+  qlEdicao.itens[i].medicoes.livres.push({ nome:'', valor:'' });
+  renderFormLiberacao();
+}
+function qlLivre(i, k, campo, v){ qlEdicao.itens[i].medicoes.livres[k][campo] = v; }
+function qlRemoverLivre(i, k){ qlEdicao.itens[i].medicoes.livres.splice(k,1); renderFormLiberacao(); }
+function qlTrocarTipo(i, tipo){
+  const it = qlEdicao.itens[i];
+  if(it.tipo === tipo) return;
+  it.tipo = tipo;
+  it.medicoes = medicoesVazias(tipo);   // os campos são outros
+  renderFormLiberacao();
+}
+function qlAdicionarItem(){
+  const ultimo = qlEdicao.itens[qlEdicao.itens.length-1] || {};
+  const novo = qlItemVazio(ultimo.tipo);
+  // o pedido costuma ser o mesmo: PV, OP e cliente já vêm preenchidos
+  novo.pv = ultimo.pv || ''; novo.op = ultimo.op || ''; novo.cliente = ultimo.cliente || '';
+  novo.pedidoId = ultimo.pedidoId || null;
+  qlEdicao.itens.push(novo);
+  qlAbrirItem(qlEdicao.itens.length - 1);   // o novo já entra aberto
+}
+function qlRemoverItem(i){
+  const it = qlEdicao.itens[i];
+  confirmarAcao('Remover a Liberação ' + String(i+1).padStart(2,'0') + ' deste lançamento?', async ()=>{
+    if(it.id){ await sb.from('qualidade_liberacoes').delete().eq('id', it.id); }
+    qlEdicao.itens.splice(i,1);
+    if(!qlEdicao.itens.length) qlEdicao.itens = [qlItemVazio('pecas')];
+    qlAberto = Math.max(0, Math.min(qlAberto, qlEdicao.itens.length - 1));
+    renderFormLiberacao();
+  }, { textoSim:'Remover', textoNao:'Cancelar' });
+}
+
+// ---------------------------------------------------------------------------
+// Buscar o pedido no Comercial e trazer o que já está lá
+// ---------------------------------------------------------------------------
+function qlBuscarPedido(i){
+  const termo = (document.getElementById('ql-busca-' + i)||{}).value || '';
+  const el = document.getElementById('ql-achados-' + i);
+  if(!el) return;
+  const t = normCodigo(termo);
+  if(!t){ el.innerHTML = ''; return; }
+  const semZeros = t.replace(/^0+/, '');
+  const achados = [];
+  pedidos.forEach(p=>{
+    if(p.cancelado) return;
+    const pv = normCodigo(p.proposta || '').replace(/^0+/, '');
+    const oc = normCodigo(p.numeroOC || '');
+    const bateCabecalho = (pv && pv === semZeros) || (oc && oc.includes(t)) || normCodigo(p.id).includes(t);
+    (p.itens||[]).forEach(it=>{
+      const bateItem = normCodigo(it.codigo).includes(t);
+      if(bateCabecalho || bateItem) achados.push({ p, it });
+    });
+  });
+  if(!achados.length){
+    el.innerHTML = '<div class="detail-sub" style="margin:6px 0 0;">Nada encontrado. Pode preencher à mão e dizer o motivo abaixo.</div>';
+    return;
+  }
+  el.innerHTML = achados.slice(0,12).map((a,k)=>`
+    <div class="ql-achado" onclick="qlUsarPedido(${i}, '${jsAttr(a.p.id)}', '${jsAttr(a.it.dbId)}')">
+      <strong>${escHtml(a.it.codigo||'-')}</strong>
+      <span class="detail-sub" style="margin:0;">${escHtml(a.p.nomeCliente||'-')} · PV ${escHtml(a.p.proposta||a.p.id)} · qtd ${escHtml(a.it.quantidade||'-')}</span>
+    </div>`).join('');
+}
+function qlUsarPedido(i, pedidoId, itemDbId){
+  const p = pedidos.find(x=> x.id === pedidoId);
+  if(!p) return;
+  const it = (p.itens||[]).find(x=> String(x.dbId) === String(itemDbId));
+  if(!it) return;
+  const alvo = qlEdicao.itens[i];
+  alvo.pedidoId = p.dbId;
+  alvo.itemId = it.dbId;
+  alvo.pv = p.proposta || p.id;
+  alvo.cliente = p.nomeCliente || '';
+  alvo.itemCod = it.codigo || '';
+  alvo.descricao = it.descricao || it.discoAreaRefinadora || '';
+  alvo.qtd = it.quantidade || '';           // quantidade do pedido, preservada
+  alvo.semPedidoMotivo = '';
+  if(p.tipo === 'discos' && alvo.tipo !== 'discos'){ alvo.tipo = 'discos'; alvo.medicoes = medicoesVazias('discos'); }
+  renderFormLiberacao();
+  showToast('Dados do pedido ' + p.id + ' trazidos para a Liberação ' + String(i+1).padStart(2,'0') + '.');
+}
+
+// ---------------------------------------------------------------------------
+// Fotos
+// ---------------------------------------------------------------------------
+function qlFotoEscolhida(i, categoria, input){
+  const chave = i + ':' + categoria;
+  qlArquivos[chave] = Array.from(input.files || []);
+  const el = document.getElementById('ql-foto-' + i + '-' + categoria);
+  if(el) el.textContent = qlArquivos[chave].length ? qlArquivos[chave].length + ' arquivo(s) escolhido(s)' : '';
+}
+async function qlEnviarFotos(i, liberacaoId, item){
+  const enviadas = [];
+  for(const c of QL_CATEGORIAS){
+    const arquivos = qlArquivos[i + ':' + c.id] || [];
+    for(const f of arquivos){
+      // A foto da caixa é uma por código: se já existe, nem sobe de novo.
+      if(c.id === 'caixa' && fotoDaCaixaDoCodigo(item.itemCod)) continue;
+      const ext = (f.name.split('.').pop() || 'jpg').toLowerCase();
+      const caminho = 'qualidade/' + liberacaoId + '/' + c.id + '/' + Date.now() + '-' + Math.random().toString(36).slice(2,8) + '.' + ext;
+      const { error } = await sb.storage.from(ANEXOS_BUCKET).upload(caminho, f, { upsert:false });
+      if(error){ console.error('Foto não enviada:', error); showToast('Uma foto não subiu: ' + error.message); continue; }
+      enviadas.push({
+        liberacao_id: liberacaoId, item_id: item.itemId || null,
+        codigo_item: item.itemCod || null, categoria: c.id,
+        nome: f.name, path: caminho, tipo_arquivo: f.type || null, tamanho: f.size || null,
+        criado_por: currentUser ? currentUser.id : null,
+        criado_por_nome: (currentProfile && currentProfile.nome) || null,
+      });
+    }
+  }
+  if(enviadas.length){
+    const { error } = await sb.from('qualidade_fotos').insert(enviadas);
+    if(error) console.error('Fotos não registradas:', error);
+  }
+  return enviadas.length;
+}
+
+// ---------------------------------------------------------------------------
+// Gravar
+// ---------------------------------------------------------------------------
+function itemParaLinha(item, i, grupoId, certificadoId, status){
+  return {
+    id: item.id || (grupoId + '-' + (i+1)),
+    grupo_id: grupoId,
+    certificado_id: certificadoId || null,
+    seq: i + 1,
+    tipo: item.tipo,
+    cliente: item.cliente || null, descricao: item.descricao || null, item_cod: item.itemCod || null,
+    qtd: item.qtd || null, op: item.op || null, pv: item.pv || null,
+    peso_unit: item.pesoUnit || null, peso_liq: item.pesoLiq || null, peso_bruto: item.pesoBruto || null,
+    volume: item.volume || null, qtd_jogos: item.qtdJogos || null, num_cq: item.numCq || null,
+    pedido_id: item.pedidoId || null, item_id: item.itemId || null,
+    sem_pedido_motivo: item.pedidoId ? null : (item.semPedidoMotivo || null),
+    medicoes: item.medicoes || null, conferencias: item.conferencias || null,
+    aprovado: item.aprovado, espacador: item.espacador, obs: item.obs || null,
+    status: status,
+    criado_por: currentUser ? currentUser.id : null,
+  };
+}
+
+async function qlSalvarRascunho(){
+  if(!qlEdicao) return;
+  const linhas = qlEdicao.itens.map((it,i)=> itemParaLinha(it, i, qlEdicao.grupoId, null, 'rascunho'));
+  const { error } = await sb.from('qualidade_liberacoes').upsert(linhas, { onConflict:'id' });
+  if(error){ mostrarErroSupabase('Erro ao salvar a liberação', error); return; }
+  for(let i=0;i<qlEdicao.itens.length;i++){
+    qlEdicao.itens[i].id = linhas[i].id;
+    await qlEnviarFotos(i, linhas[i].id, qlEdicao.itens[i]);
+  }
+  qlArquivos = {};
+  await carregarLiberacoes();
+  showToast('Liberação salva. Ela fica em "Liberações não finalizadas" até você lançar.');
+  fecharLiberacao();
+}
+
+async function qlLancar(){
+  if(!qlEdicao) return;
+  // o mínimo pra um certificado fazer sentido
+  const faltando = [];
+  qlEdicao.itens.forEach((it,i)=>{
+    const n = 'Liberação ' + String(i+1).padStart(2,'0');
+    if(!it.itemCod) faltando.push(n + ': código do item');
+    if(!it.cliente) faltando.push(n + ': cliente');
+    if(!it.op) faltando.push(n + ': OP');
+    if(!it.pedidoId && !it.semPedidoMotivo) faltando.push(n + ': vincule o pedido ou diga o motivo de não ter');
+  });
+  if(faltando.length){
+    showToast('Falta preencher — ' + faltando[0] + (faltando.length>1 ? ' (e mais ' + (faltando.length-1) + ')' : ''), 6000);
+    return;
+  }
+  confirmarAcao('Lançar esta liberação? Um certificado novo vai ser criado para o Caio, já numerado.',
+    ()=> qlLancarConfirmado(), { textoSim:'Lançar', textoNao:'Cancelar' });
+}
+
+async function qlLancarConfirmado(){
+  const itens = qlEdicao.itens;
+  // 1) o próximo número da sequência, pedido ao banco (que tranca a tabela
+  //    por um instante, pra duas pessoas lançando junto não pegarem o mesmo)
+  let num = null;
+  const { data: prox, error: errNum } = await sb.rpc('proximo_numero_certificado');
+  if(errNum || !prox){
+    console.warn('Numeração pelo banco indisponível, caindo pro maior número conhecido:', errNum);
+    const { data: ultimos } = await sb.from('qualidade_certificados').select('num').order('num', { ascending:false }).limit(1);
+    num = (((ultimos||[])[0]||{}).num || 0) + 1;
+  }else{
+    num = prox;
+  }
+  const d = new Date();
+  const dataBR = String(d.getDate()).padStart(2,'0') + '/' + String(d.getMonth()+1).padStart(2,'0') + '/' + d.getFullYear();
+  const certId = 'lib' + Date.now().toString(36) + Math.random().toString(36).slice(2,6);
+
+  // 2) o certificado: uma linha por item em cliente/item/OP, do jeito que a
+  //    lista do Caio já aceita. Status vazio = ainda não emitido.
+  const cert = {
+    id: certId,
+    num: num,
+    cert: num + '.' + dataBR,
+    cliente: [...new Set(itens.map(i=> i.cliente).filter(Boolean))].join('\n'),
+    item: itens.map(i=> i.descricao || i.itemCod).filter(Boolean).join('\n'),
+    ops: [...new Set(itens.map(i=> i.op).filter(Boolean))].join('\n'),
+    status: null,
+    ord: Date.now(),
+    criado: new Date().toISOString(),
+    criado_por: currentUser ? currentUser.id : null,
+  };
+  const { error: errCert } = await sb.from('qualidade_certificados').insert(cert);
+  if(errCert){ mostrarErroSupabase('Erro ao criar o certificado', errCert); return; }
+
+  // 3) as liberações, já apontando pro certificado
+  const agora = new Date().toISOString();
+  const linhas = itens.map((it,i)=>{
+    const l = itemParaLinha(it, i, qlEdicao.grupoId, certId, 'liberado');
+    l.num_cq = it.numCq || cert.cert;
+    l.liberado_em = agora;
+    l.liberado_por = currentUser ? currentUser.id : null;
+    l.liberado_por_nome = (currentProfile && currentProfile.nome) || null;
+    l.inspetor_nome = (currentProfile && currentProfile.nome) || null;
+    return l;
+  });
+  const { error: errLib } = await sb.from('qualidade_liberacoes').upsert(linhas, { onConflict:'id' });
+  if(errLib){ mostrarErroSupabase('Erro ao gravar a liberação', errLib); return; }
+
+  // 4) fotos e histórico
+  for(let i=0;i<itens.length;i++){ await qlEnviarFotos(i, linhas[i].id, itens[i]); }
+  await sb.from('qualidade_historico').insert(linhas.map(l=>({
+    liberacao_id: l.id, quem: currentUser ? currentUser.id : null,
+    quem_nome: (currentProfile && currentProfile.nome) || null,
+    acao: 'Liberação lançada',
+    detalhe: 'Certificado ' + cert.cert + ' criado automaticamente a partir desta liberação.',
+  }))).then(r=>{ if(r.error) console.warn('Histórico não gravado:', r.error.message); });
+
+  qlArquivos = {};
+  await carregarLiberacoes();
+  showToast('Liberação lançada. Certificado ' + cert.cert + ' criado para o Caio.', 6000);
+  fecharLiberacao();
+}
+
+
+// ---------------------------------------------------------------------------
+// As duas áreas da aba Qualidade
+//   Liberações   — a tela de quem libera (nativa daqui, leve, pro celular)
+//   Certificados — o app de Qualidade portado (certificados, embalagens, jogos)
+// Quem não tem a permissão `qualidade_certificados` só enxerga a primeira, e
+// por isso nem chega a baixar os 2,1 MB de anexos da outra.
+// ---------------------------------------------------------------------------
+let qlAreaAtual = 'liberacao';
+function abrirAreaQualidade(area){
+  const temCert = podeVerCertificadosQualidade();
+  if(area) qlAreaAtual = area;
+  if(qlAreaAtual === 'certificados' && !temCert) qlAreaAtual = 'liberacao';
+
+  const nav = document.getElementById('ql-nav');
+  if(nav){
+    nav.innerHTML = temCert ? `
+      <div class="grupo-aba ${qlAreaAtual==='liberacao'?'active':''}" onclick="abrirAreaQualidade('liberacao')">Liberações</div>
+      <div class="grupo-aba ${qlAreaAtual==='certificados'?'active':''}" onclick="abrirAreaQualidade('certificados')">Certificados</div>
+    ` : '';
+  }
+  const aLib = document.getElementById('ql-area-liberacao');
+  const aCert = document.getElementById('ql-area-certificados');
+  if(aLib) aLib.style.display = qlAreaAtual === 'liberacao' ? '' : 'none';
+  if(aCert) aCert.style.display = qlAreaAtual === 'certificados' ? '' : 'none';
+
+  if(qlAreaAtual === 'liberacao'){
+    const form = document.getElementById('ql-form');
+    if(form && form.style.display !== 'none') return;   // não atropela o que está sendo preenchido
+    renderQualidadeLuiz();
+  }else{
+    abrirQualidade();
+  }
 }
 
 // ---------------------------------------------------------------------------
