@@ -3226,6 +3226,7 @@
                 <option value="admin">Administrativo</option>
                 <option value="visualizador">Visualizador(a) — só vê, não altera nada</option>
                 <option value="engenharia">Engenharia — vê tudo e cuida da instrução de processo e do cadastro de itens</option>
+                <option value="qualidade">Qualidade — liberação de peças e cadastro de itens</option>
               </select>
             </div>
             <div class="field">
@@ -3242,7 +3243,7 @@
 
         <div class="panel">
           <h2 class="secao">Contas e permissões</h2>
-          <div class="detail-sub" style="margin-bottom:10px;">Cada pessoa pode ter permissões próprias. As que vêm <strong>desmarcadas</strong> são exclusivas do admin até você liberar (cancelar pedido, finalizar pedido, remover nota/documento e ver as vendas de todos os vendedores). As que vêm <strong>marcadas</strong> já valem pra todo mundo e podem ser tiradas de alguém (alterar cadastro de clientes, alterar cadastro de itens e editar valor de item já lançado). Contas <strong>Visualizador(a)</strong> e <strong>Engenharia</strong> têm uma lista própria: em vez de ações, você escolhe o que elas enxergam. Clique no nome de cada pessoa pra abrir ou fechar as permissões dela.</div>
+          <div class="detail-sub" style="margin-bottom:10px;">Cada pessoa pode ter permissões próprias. As que vêm <strong>desmarcadas</strong> são exclusivas do admin até você liberar (cancelar pedido, finalizar pedido, remover nota/documento e ver as vendas de todos os vendedores). As que vêm <strong>marcadas</strong> já valem pra todo mundo e podem ser tiradas de alguém (alterar cadastro de clientes, alterar cadastro de itens e editar valor de item já lançado). Contas <strong>Visualizador(a)</strong> e <strong>Engenharia</strong> têm uma lista própria: em vez de ações, você escolhe o que elas enxergam. Contas <strong>Qualidade</strong> abrem só a aba Qualidade e o cadastro de itens — pra elas, o que importa é a permissão <strong>"Qualidade: certificados, embalagens e planilha dos jogos"</strong>: quem tem, cuida dos certificados; quem não tem, só faz liberação. Clique no nome de cada pessoa pra abrir ou fechar as permissões dela.</div>
           <div id="cfg-perfis-lista"></div>
         </div>
       </div>
@@ -3288,7 +3289,7 @@
    ═══════════════════════════════════════════════════════════════ */
 // Versão exibida discretamente na barra lateral (ver #brand-version) — só
 // precisa trocar aqui quando lançar uma atualização nova.
-const APP_VERSION = '8.3';
+const APP_VERSION = '8.4';
 const SUPABASE_URL = 'https://chcckzziyrvdyjyxncgv.supabase.co';
 const SUPABASE_ANON_KEY = 'sb_publishable_3DRYi8H-u1HZHpaILRTGFg_rUw4WznA';
 const ANEXOS_BUCKET = 'anexos-pedidos';
@@ -3325,7 +3326,7 @@ function podeAlterarQualidade(){
 }
 // Papéis que existem pra acompanhar o trabalho dos outros — são os que têm a
 // lista de "o que pode ver" em Configurações.
-function ehPapelDeLeitura(){ return isVisualizador() || isEngenharia() || isQualidade(); }
+function ehPapelDeLeitura(){ return isVisualizador() || isEngenharia(); }
 // "Enxerga tudo igual admin" (telas/listas que hoje só abrem pro admin por
 // serem uma VISÃO mais ampla de dados — não uma ação de escrever/alterar
 // algo). Usado só nos pontos que são puramente visualização; pontos que
@@ -3340,11 +3341,18 @@ function vendedorLimiteDoVisualizador(){
   const nome = currentProfile && currentProfile.vendedor_nome;
   return nome ? nome : null;
 }
-function podeVerTudo(){ return isAdmin() || isEngenharia() || (isVisualizador() && !vendedorLimiteDoVisualizador()); }
+// Espelha `pode_ver_tudo()` do SQL — e tem que espelhar mesmo: o banco
+// devolve os pedidos todos pra conta de Qualidade (ela precisa, pra achar o
+// PV e o desenho na hora de liberar), mas `escoparPedidos` filtrava de novo
+// no navegador e deixava a lista vazia. Resultado: busca sem resultado e
+// cards zerados. A Qualidade não navega pelas telas de pedido (ver
+// podeAbrirAba), então isso é alcance de leitura, não de navegação.
+function podeVerTudo(){ return isAdmin() || isEngenharia() || isQualidade() || (isVisualizador() && !vendedorLimiteDoVisualizador()); }
 function rotuloPapel(papel){
   if(papel === 'admin') return 'Administrativo';
   if(papel === 'engenharia') return 'Engenharia';
   if(papel === 'visualizador') return 'Visualizador(a)';
+  if(papel === 'qualidade') return 'Qualidade';
   return 'Vendedor(a)';
 }
 
@@ -3442,7 +3450,11 @@ function podeVerVendasVendedores(){
   return podeVerTudo() || temPermissao('ver_vendas_vendedores');
 }
 // Valores de faturamento da empresa (Painel e totais de Saídas).
-function podeVerFaturamento(){ return podeVerTudo() && visualizadorPodeVer('ver_faturamento'); }
+// Versão 8.4: a Qualidade entrou em podeVerTudo() pra conseguir LER os pedidos
+// (é de lá que sai o PV), mas dinheiro não é assunto dela — e o fato de ela
+// não abrir o Painel nem Relatórios é sorte de navegação, não permissão. Fica
+// explícito aqui.
+function podeVerFaturamento(){ return !isQualidade() && podeVerTudo() && visualizadorPodeVer('ver_faturamento'); }
 function podeAlterarCadastroClientes(){ return temPermissao('alterar_cadastro_clientes'); }
 function podeAlterarCadastroItens(){ return temPermissao('alterar_cadastro_itens'); }
 
@@ -3883,7 +3895,7 @@ function onNovoPapelChange(){
   const selVendedor = document.getElementById('cfg-novo-vendedornome');
   const campoVendedor = selVendedor ? selVendedor.closest('.field') : null;
   if(!campoVendedor) return;
-  if(papel === 'visualizador'){
+  if(papel === 'visualizador' || papel === 'qualidade'){
     selVendedor.value = '';
     campoVendedor.style.display = 'none';
   } else {
@@ -4179,10 +4191,11 @@ function renderPerfisAdmin(){
         </div>
         <div style="display:flex; gap:10px; align-items:center;">
           <select onchange="salvarPapelPerfil('${perfil.id}', this.value)" ${perfil.id===currentUser.id?'disabled title="Você não pode alterar seu próprio papel."':''}>
-            <option value="vendedor" ${perfil.papel!=='admin' && perfil.papel!=='visualizador'?'selected':''}>Vendedor(a)</option>
+            <option value="vendedor" ${!['admin','visualizador','engenharia','qualidade'].includes(perfil.papel)?'selected':''}>Vendedor(a)</option>
             <option value="admin" ${perfil.papel==='admin'?'selected':''}>Administrativo</option>
             <option value="visualizador" ${perfil.papel==='visualizador'?'selected':''}>Visualizador(a) — só vê, não altera nada</option>
             <option value="engenharia" ${perfil.papel==='engenharia'?'selected':''}>Engenharia — instrução de processo e cadastro de itens</option>
+            <option value="qualidade" ${perfil.papel==='qualidade'?'selected':''}>Qualidade — liberação de peças e cadastro de itens</option>
           </select>
           <select onchange="salvarVendedorNomePerfil('${perfil.id}', this.value)">
             ${vendedorOptions(perfil.vendedor_nome || '')}
@@ -6297,14 +6310,16 @@ const AREA_DA_ABA = {
   'qualidade': 'ver_qualidade'
 };
 function podeAbrirAba(tab){
+  // Versão 8.2 (pedido do usuário): a conta de Qualidade abre só a aba dela,
+  // o cadastro de itens e a própria conta — do mesmo jeito que a Engenharia
+  // tem a sua. Ela continua LENDO pedidos e itens no banco (é de lá que vêm
+  // PV, cliente, quantidade e desenho na hora de liberar), só não navega por
+  // essas telas. Vem antes de tudo, senão a regra do Formulário logo abaixo
+  // deixaria a tela de lançar pedido aparecer pra ela.
+  if(isQualidade()) return ['qualidade','cadastros-discos','configuracoes'].includes(tab);
   // Lançar pedido não faz sentido pra quem só visualiza.
   if(tab === 'vendas') return !ehPapelDeLeitura();
   if(tab === 'qualidade') return podeVerQualidade();
-  // Versão 8.2 (pedido do usuário): a conta de Qualidade abre só a aba dela e
-  // o cadastro de itens — do mesmo jeito que a Engenharia tem a sua. Ela
-  // continua LENDO pedidos e itens no banco (é de lá que vêm PV, cliente,
-  // quantidade e desenho na hora de liberar), só não navega por essas telas.
-  if(isQualidade()) return ['qualidade','cadastros-discos','configuracoes'].includes(tab);
   if(tab === 'cadastros-representantes') return isAdmin();
   const area = AREA_DA_ABA[tab];
   if(!area) return true; // Configurações: sempre (é onde a pessoa troca a própria senha)
