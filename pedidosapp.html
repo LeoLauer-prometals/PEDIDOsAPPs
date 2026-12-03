@@ -3562,8 +3562,22 @@ async function sincronizarEngenhariaAgora(){
   if(btn){ btn.disabled = true; btn.textContent = 'Atualizando...'; }
   try{
     const { data, error } = await sb.functions.invoke('sincronizar-modelos-engenharia');
-    if(error){ console.error(error); showToast('Não consegui falar com a engenharia agora. Confira os segredos da function.'); }
-    else if(data && data.error){ showToast(data.error); }
+    if(error){
+      console.error('sincronizar-modelos-engenharia:', error);
+      // A function responde o motivo no corpo ({ error: "..." }), mas quando o
+      // status não é 2xx o supabase-js devolve tudo dentro de `error` e deixa
+      // `data` nulo — então a mensagem real ficava escondida. Aqui ela é lida
+      // de volta do corpo da resposta e mostrada como está.
+      let detalhe = '';
+      try{
+        if(error.context && typeof error.context.json === 'function'){
+          const corpo = await error.context.json();
+          if(corpo && corpo.error) detalhe = String(corpo.error);
+        }
+      }catch(e){ console.warn('Resposta da function sem JSON:', e); }
+      showToast(detalhe || 'Não consegui falar com a engenharia. Confira se a function "sincronizar-modelos-engenharia" foi publicada no Supabase.', 7000);
+    }
+    else if(data && data.error){ showToast(data.error, 7000); }
     else {
       await recarregarCadastros();
       renderCadastroDiscos();
