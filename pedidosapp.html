@@ -700,6 +700,25 @@
   }
   .ql-media b{color:var(--accent); font-size:13.5px;}
   .ql-alttotal input{max-width:120px;}
+  /* Versão 8.5 — tridisc: o disco 03 é medido junto com o 02, então no lugar
+     do campo fica a explicação. O tracejado diz "não é pra preencher aqui"
+     sem precisar de texto de aviso. */
+  .ql-disco.conjugado{border-style:dashed;}
+  .ql-conjugado{font-size:11.5px; color:var(--text-muted); font-style:italic;}
+
+  /* Versão 8.5 — a listinha de quem recebe cada aviso, em Configurações */
+  .cfg-email-bloco{border:1px solid var(--border); border-radius:10px; padding:12px 14px; margin-bottom:12px; background:var(--input-bg);}
+  .cfg-email-topo{display:flex; align-items:center; gap:14px; flex-wrap:wrap;}
+  .cfg-email-topo strong{font-size:14px;}
+  .cfg-chips{display:flex; flex-wrap:wrap; gap:6px; min-height:28px; align-items:center; margin-bottom:6px;}
+  .cfg-chip{
+    display:inline-flex; align-items:center; gap:7px; padding:5px 9px; border-radius:999px;
+    border:1px solid var(--border); background:var(--surface); font-size:12px; line-height:1;
+  }
+  .cfg-chip .x{color:var(--erro); cursor:pointer; font-weight:700; font-size:14px; line-height:1;}
+  .cfg-email-novo{font-size:13px;}
+  /* o "excluir" dos cartões de liberação fica à direita, longe do toque que abre */
+  .ql-excluir{color:var(--erro); cursor:pointer; font-weight:700; font-size:12px; margin-left:auto;}
 
   .ql-livre{display:grid; grid-template-columns:1fr 1fr auto; gap:7px; align-items:center; margin-bottom:6px;}
   .ql-livre .x{color:var(--erro); cursor:pointer; font-weight:700; font-size:12px;}
@@ -1059,7 +1078,11 @@
 #q-raiz .card > .toolbar{ padding: 14px 18px; border-bottom: 1px solid var(--line); }
 #q-raiz .toolbar .spacer{ flex: 1; }
 #q-raiz .toolbar-t{ margin: 0; font: 800 20px/1.2 var(--f-display); font-stretch: 106%; letter-spacing: -.01em; color: var(--ink); }
-#q-raiz .view .search{ display: none; }
+/* Versão 8.5: esta linha escondia a busca das QUATRO abas da Qualidade
+   (certificados, embalagens, liberação e jogos) — veio junto na portagem e
+   ninguém reparou até o cadastro de caixas crescer. As buscas voltaram. O
+   botão de certificado novo continua escondido: certificado agora nasce do
+   lançamento da liberação, não da mão. */
 #q-raiz #new2026{ display: none; }
 #q-raiz .search{ position: relative; }
 #q-raiz .search svg{ position: absolute; left: 12px; top: 50%; width: 16px; height: 16px; transform: translateY(-50%); color: var(--muted); pointer-events: none; }
@@ -1582,7 +1605,7 @@
     background:var(--bg2); border:1px solid var(--border); border-radius:var(--radius);
     padding:22px 24px; max-width:420px; width:100%; box-shadow:var(--shadow-md);
   }
-  .confirm-box .msg{font-size:14px; line-height:1.5; margin:0 0 16px; color:var(--text);}
+  .confirm-box .msg{font-size:14px; line-height:1.5; margin:0 0 16px; color:var(--text); white-space:pre-line;}
   .login-screen{
     min-height:100vh; display:flex; align-items:center; justify-content:center; padding:20px;
   }
@@ -3242,6 +3265,12 @@
         </div>
 
         <div class="panel">
+          <h2 class="secao">Avisos por e-mail</h2>
+          <div class="detail-sub" style="margin-bottom:10px;">Quem recebe cada aviso. Digite o e-mail e aperte Enter (ou vírgula) pra acrescentar; clique no × pra tirar. Vale na hora pra todo mundo — não precisa publicar o site de novo.</div>
+          <div id="cfg-emails-lista"><div class="detail-sub" style="margin:0;">Carregando...</div></div>
+        </div>
+
+        <div class="panel">
           <h2 class="secao">Contas e permissões</h2>
           <div class="detail-sub" style="margin-bottom:10px;">Cada pessoa pode ter permissões próprias. As que vêm <strong>desmarcadas</strong> são exclusivas do admin até você liberar (cancelar pedido, finalizar pedido, remover nota/documento e ver as vendas de todos os vendedores). As que vêm <strong>marcadas</strong> já valem pra todo mundo e podem ser tiradas de alguém (alterar cadastro de clientes, alterar cadastro de itens e editar valor de item já lançado). Contas <strong>Visualizador(a)</strong> e <strong>Engenharia</strong> têm uma lista própria: em vez de ações, você escolhe o que elas enxergam. Contas <strong>Qualidade</strong> abrem só a aba Qualidade e o cadastro de itens — pra elas, o que importa é a permissão <strong>"Qualidade: certificados, embalagens e planilha dos jogos"</strong>: quem tem, cuida dos certificados; quem não tem, só faz liberação. Clique no nome de cada pessoa pra abrir ou fechar as permissões dela.</div>
           <div id="cfg-perfis-lista"></div>
@@ -3289,7 +3318,7 @@
    ═══════════════════════════════════════════════════════════════ */
 // Versão exibida discretamente na barra lateral (ver #brand-version) — só
 // precisa trocar aqui quando lançar uma atualização nova.
-const APP_VERSION = '8.4';
+const APP_VERSION = '8.5';
 const SUPABASE_URL = 'https://chcckzziyrvdyjyxncgv.supabase.co';
 const SUPABASE_ANON_KEY = 'sb_publishable_3DRYi8H-u1HZHpaILRTGFg_rUw4WznA';
 const ANEXOS_BUCKET = 'anexos-pedidos';
@@ -3384,7 +3413,11 @@ const PERMISSOES_CATALOGO = [
   // Versão 8.1 — separa quem LIBERA de quem emite CERTIFICADO. Sem esta
   // permissão, a conta enxerga só a tela de liberação; com ela, enxerga
   // também certificados, embalagens e a planilha dos jogos.
-  { chave: 'qualidade_certificados', label: 'Qualidade: certificados, embalagens e planilha dos jogos', padraoLigado: false }
+  { chave: 'qualidade_certificados', label: 'Qualidade: certificados, embalagens e planilha dos jogos', padraoLigado: false },
+  // Versão 8.5 — apagar é diferente de liberar. Quem libera erra e recomeça;
+  // apagar uma liberação lançada tira do ar o certificado que o Comercial já
+  // viu, então é permissão à parte, desmarcada por padrão.
+  { chave: 'qualidade_excluir_liberacao', label: 'Qualidade: excluir liberação (inclusive já lançada)', padraoLigado: false }
 ];
 
 // ──────────────────────────────────────────────────────────────────────────
@@ -3687,6 +3720,7 @@ async function iniciarSessao(user){
   aplicarIcones();
   await atualizarAvatarUI();
   aplicarTema(localStorage.getItem('pa_tema') === 'light' ? 'light' : 'dark', true);
+  carregarEmailDestinatarios();   // quem recebe cada aviso (Versão 8.5)
   preencherConfiguracoes();
   if(isAdmin()) carregarPerfisAdmin();
   try{
@@ -3885,6 +3919,101 @@ function preencherConfiguracoes(){
   document.getElementById('cfg-admin-wrap').style.display = isAdmin() ? '' : 'none';
   const selNovoVendedor = document.getElementById('cfg-novo-vendedornome');
   if(selNovoVendedor && !selNovoVendedor.options.length) selNovoVendedor.innerHTML = vendedorOptions('');
+  if(isAdmin()){
+    if(emailDestinatarios) renderEmailDestinatarios();
+    else carregarEmailDestinatarios().then(renderEmailDestinatarios);
+  }
+}
+
+// ===========================================================================
+// VERSÃO 8.5 — QUEM RECEBE CADA AVISO POR E-MAIL
+// ===========================================================================
+// Eram duas listas: a do pedido novo, escrita no código (só mudava publicando
+// o site de novo), e a da liberação, numa tabela do módulo Qualidade. Agora
+// são as duas iguais, editáveis aqui, e valem na hora pra todo mundo.
+//
+// Cada mudança grava na hora. Não há botão "salvar": num cadastro de uma
+// linha só, o botão serve mais pra esquecer de apertar do que pra proteger.
+const EMAIL_AVISOS = [
+  { chave: 'liberacao',   rotulo: 'Liberação da Qualidade',
+    descricao: 'Sai toda vez que uma liberação é lançada, com o mesmo layout da folha de liberação. O vendedor interno do pedido entra em cópia sozinho, não precisa listar aqui.' },
+  { chave: 'pedido_novo', rotulo: 'Pedido novo',
+    descricao: 'Sai quando um pedido é lançado no Formulário, com os dados comerciais e os links dos anexos.' },
+];
+function emailValido(e){ return /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(String(e||'').trim()); }
+function emailPartes(txt){ return String(txt||'').split(/[;,]/).map(x=> x.trim()).filter(Boolean); }
+
+function renderEmailDestinatarios(){
+  const el = document.getElementById('cfg-emails-lista');
+  if(!el) return;
+  if(!emailDestinatarios){
+    el.innerHTML = '<div class="detail-sub" style="margin:0; color:var(--erro);">Não consegui ler a lista de destinatários. Rode a <code>migracao_8_5.sql</code> no Supabase — até lá os avisos continuam indo para a lista antiga, escrita no código.</div>';
+    return;
+  }
+  el.innerHTML = EMAIL_AVISOS.map(a=>{
+    const r = emailDestinatarios[a.chave] || { para:'', cc:'', ativo:true };
+    const campo = (nome, rotulo, vazio)=>`
+      <div class="field full" style="margin-top:8px;">
+        <label>${rotulo}</label>
+        <div class="cfg-chips" id="cfg-chips-${a.chave}-${nome}">
+          ${emailPartes(r[nome]).map((e,k)=>`<span class="cfg-chip">${escHtml(e)}<span class="x" title="Tirar da lista" onclick="cfgEmailRemover('${a.chave}','${nome}',${k})">×</span></span>`).join('')
+            || `<span class="detail-sub" style="margin:0;">${vazio}</span>`}
+        </div>
+        <input class="cfg-email-novo" placeholder="Acrescentar e-mail e apertar Enter"
+               onkeydown="if(event.key==='Enter'||event.key===','){ event.preventDefault(); cfgEmailAdicionar('${a.chave}','${nome}', this); }"
+               onblur="cfgEmailAdicionar('${a.chave}','${nome}', this, true)">
+      </div>`;
+    return `
+    <div class="cfg-email-bloco">
+      <div class="cfg-email-topo">
+        <strong>${escHtml(a.rotulo)}</strong>
+        <label class="ql-check" style="margin:0;"><input type="checkbox" ${r.ativo !== false ? 'checked' : ''} onchange="cfgEmailAtivo('${a.chave}', this.checked)"> aviso ligado</label>
+      </div>
+      <div class="detail-sub" style="margin:4px 0 0;">${escHtml(a.descricao)}</div>
+      ${campo('para', 'Para', 'Ninguém na lista — o aviso não vai sair.')}
+      ${campo('cc', 'Em cópia', 'Ninguém em cópia.')}
+    </div>`;
+  }).join('');
+}
+
+async function cfgGravarDestinatarios(chave, patch){
+  const r = Object.assign({ chave, para:'', cc:'', ativo:true }, emailDestinatarios[chave] || {}, patch);
+  r.atualizado_por = currentUser ? currentUser.id : null;
+  const { error } = await sb.from('email_destinatarios').upsert(r, { onConflict:'chave' });
+  if(error){ mostrarErroSupabase('Erro ao salvar a lista de e-mails', error); return false; }
+  emailDestinatarios[chave] = r;
+  return true;
+}
+async function cfgEmailAdicionar(chave, campo, input, calado){
+  const texto = String(input.value||'').trim().replace(/[;,]+$/,'');
+  if(!texto) return;
+  const novos = emailPartes(texto);
+  const ruim = novos.find(e=> !emailValido(e));
+  if(ruim){ if(!calado) showToast('"' + ruim + '" não parece um e-mail.'); return; }
+  const atual = emailPartes((emailDestinatarios[chave]||{})[campo]);
+  const jaTem = new Set(atual.map(x=> x.toLowerCase()));
+  const acrescentar = novos.filter(e=> !jaTem.has(e.toLowerCase()));
+  input.value = '';
+  if(!acrescentar.length){ if(!calado) showToast('Esse e-mail já está na lista.'); return; }
+  if(await cfgGravarDestinatarios(chave, { [campo]: atual.concat(acrescentar).join(', ') })){
+    renderEmailDestinatarios();
+    showToast(acrescentar.length === 1 ? acrescentar[0] + ' entrou na lista.' : acrescentar.length + ' e-mails entraram na lista.');
+  }
+}
+async function cfgEmailRemover(chave, campo, idx){
+  const atual = emailPartes((emailDestinatarios[chave]||{})[campo]);
+  const saiu = atual[idx];
+  if(saiu === undefined) return;
+  atual.splice(idx, 1);
+  if(await cfgGravarDestinatarios(chave, { [campo]: atual.join(', ') })){
+    renderEmailDestinatarios();
+    showToast(saiu + ' saiu da lista.');
+  }
+}
+async function cfgEmailAtivo(chave, ligado){
+  if(await cfgGravarDestinatarios(chave, { ativo: !!ligado })){
+    showToast(ligado ? 'Aviso ligado.' : 'Aviso desligado — nada mais sai por esta lista.');
+  }
 }
 // Versão 6.1: quando o papel escolhido em "Criar nova conta" é Visualizador,
 // a conta não precisa (e não deve) ficar vinculada a um nome de vendedor(a)
@@ -4322,11 +4451,56 @@ async function criarContaAdmin(){
    Sem a Edge Function publicada (ou com `enabled:false` abaixo), o app
    funciona normalmente — só não envia e-mail, com um aviso no console.
    ═══════════════════════════════════════════════════════════════ */
+// Versão 8.5 — quem recebe cada aviso virou cadastro (`email_destinatarios`,
+// migracao_8_5.sql), editável em Configurações. O que está aqui é só o ponto
+// de partida: vale enquanto o cadastro não carrega, e se a migração ainda não
+// tiver rodado o app continua mandando pra esta lista, como antes.
 const EMAIL_CONFIG = {
   enabled: true,
   destinatario: 'comercial2@prometals.co',
   cc: 'aline.silva@prometals.co'
 };
+let emailDestinatarios = null;         // chave -> { para, cc, ativo, rotulo, descricao }
+let emailDestinatariosBusca = null;    // a busca em andamento, pra não pedir duas vezes
+function carregarEmailDestinatarios(){
+  if(emailDestinatarios) return Promise.resolve(emailDestinatarios);
+  if(!emailDestinatariosBusca) emailDestinatariosBusca = buscarEmailDestinatarios().finally(()=>{ emailDestinatariosBusca = null; });
+  return emailDestinatariosBusca;
+}
+async function buscarEmailDestinatarios(){
+  try{
+    const { data, error } = await sb.from('email_destinatarios').select('*');
+    if(error){ console.warn('Lista de destinatários indisponível (rodou a migracao_8_5.sql?):', error.message||error); return; }
+    const m = {};
+    (data||[]).forEach(r=>{ m[r.chave] = r; });
+    emailDestinatarios = m;
+  }catch(e){ console.warn('Lista de destinatários indisponível:', e); }
+  return emailDestinatarios;
+}
+// A lista de um aviso, já pronta pra mandar. Sem cadastro, cai no que estava
+// escrito no código — nunca deixa de mandar por falta de configuração.
+function destinatariosDe(chave, padraoPara, padraoCc){
+  const r = emailDestinatarios && emailDestinatarios[chave];
+  if(!r) return { para: padraoPara || '', cc: padraoCc || '', ativo: true };
+  return {
+    para: String(r.para||'').trim() || padraoPara || '',
+    cc: String(r.cc||'').trim() || '',
+    ativo: r.ativo !== false,
+  };
+}
+// Junta listas de e-mail sem repetir ninguém (nem entre "para" e "cópia":
+// receber duas vezes o mesmo aviso é o tipo de coisa que faz a pessoa criar
+// regra de caixa de entrada e parar de ler).
+function juntarEmails(lista, jaTem){
+  const vistos = new Set((jaTem||[]).join(',').split(/[;,]/).map(x=> x.trim().toLowerCase()).filter(Boolean));
+  const out = [];
+  (lista||[]).join(',').split(/[;,]/).map(x=> x.trim()).filter(Boolean).forEach(e=>{
+    const k = e.toLowerCase();
+    if(vistos.has(k)) return;
+    vistos.add(k); out.push(e);
+  });
+  return out.join(', ');
+}
 // Chama a Edge Function "enviar-email-outlook" — função única, reaproveitada
 // tanto pra notificação de "novo pedido" quanto pra "observação interna"
 // (cada uma monta seu próprio assunto/corpo aqui no código, igual já fazia
@@ -4603,9 +4777,11 @@ async function notificarNovoPedido(p){
       urlAssinada(p.ordemCompraArquivo && p.ordemCompraArquivo.path, EMAIL_ANEXO_VALIDADE_SEGUNDOS),
       urlAssinada(p.desenhoArquivo && p.desenhoArquivo.path, EMAIL_ANEXO_VALIDADE_SEGUNDOS)
     ]);
+    const dest = destinatariosDe('pedido_novo', EMAIL_CONFIG.destinatario, EMAIL_CONFIG.cc);
+    if(!dest.ativo){ console.log('Aviso de pedido novo desligado em Configurações.'); return; }
     await enviarEmailViaOutlook({
-      to: EMAIL_CONFIG.destinatario,
-      cc: EMAIL_CONFIG.cc,
+      to: dest.para,
+      cc: dest.cc || null,
       subject: 'Novo pedido — ' + p.id + ' (' + (p.nomeCliente || '-') + ')',
       text: montarMensagemNovoPedido(p, desenhosLinks, urlOC, urlDesenhoLegado),
       html: montarHtmlNovoPedido(p, desenhosLinks, urlOC, urlDesenhoLegado)
@@ -12974,6 +13150,19 @@ const Q_COLUNAS = {
 // define o que um `set()` pode limpar — as colunas novas da Versão 8.0 (aop,
 // medições, fotos, status da liberação...) NÃO estão aqui de propósito: o app
 // portado não sabe que existem e nunca deve apagá-las sem querer.
+// Colunas que o banco recusa em branco (not null). Num `set`, um campo que o
+// app não mandou vira null — e num NOT NULL isso é erro, a gravação inteira
+// volta atrás e a tela pisca de volta pro valor antigo. Era exatamente isso
+// que acontecia quando o Caio trocava a liberação para "Discos": a liberação
+// nascia ali, sem `seq`, e o Postgres recusava. Agora o campo simplesmente
+// não vai no payload: no registro novo vale o padrão da coluna, no registro
+// que já existe fica o valor que já estava.
+const Q_NUNCA_NULO = {
+  certificados: [],
+  embalagens:   [],
+  liberacoes:   ['tipo','seq','atualizado'],
+};
+
 const Q_CAMPOS = {
   certificados: ['num','cert','cliente','item','ops','status','ord','criado'],
   embalagens:   ['codigo','pol','comp','larg','alt','qtd','peso','obs','ord','criado'],
@@ -13086,10 +13275,20 @@ async function qGravar(coll, id, corpo, modo){
     // mandou voltam a ficar vazios. As colunas da Versão 8.0 (aop, medições,
     // fotos, status) não entram nessa conta — ver Q_CAMPOS.
     payload = {};
+    const nuncaNulo = Q_NUNCA_NULO[coll] || [];
     (Q_CAMPOS[coll] || []).forEach(f=>{
       const col = (Q_COLUNAS[coll] || {})[f] || f;
-      payload[col] = (corpo && f in corpo) ? corpo[f] : null;
+      const v = (corpo && f in corpo) ? corpo[f] : null;
+      if((v === null || v === undefined) && nuncaNulo.includes(f)) return;   // deixa o banco decidir
+      payload[col] = v;
     });
+    // Liberação sem certificado apontado: o app de Qualidade guarda a 1ª
+    // liberação no PRÓPRIO id do certificado e as outras em "<cert>~2". O
+    // vínculo está no id, então dá pra preenchê-lo em vez de gravar nulo e
+    // deixar a linha solta no banco.
+    if(coll === 'liberacoes' && !payload.certificado_id){
+      payload.certificado_id = String(id).split('~')[0];
+    }
   }
   payload.id = id;
   const { error } = await sb.from(tabela).upsert(payload, { onConflict: 'id' });
@@ -13256,6 +13455,9 @@ async function qCarregarAnexos(){
 function podeVerCertificadosQualidade(){
   return isAdmin() || temPermissao('qualidade_certificados');
 }
+function podeExcluirLiberacao(){
+  return !isVisualizador() && (isAdmin() || temPermissao('qualidade_excluir_liberacao'));
+}
 
 // ---------------------------------------------------------------------------
 // Os números dos cards. São os MESMOS do Painel — a conta foi extraída para cá
@@ -13329,24 +13531,62 @@ async function carregarLiberacoes(){
     });
   }catch(e){ console.warn('Fotos da Qualidade indisponíveis:', e); }
 }
-// A embalagem cadastrada para aquele código. O cadastro às vezes traz mais de
-// um código na mesma linha ("HT8040F / HT8040R"), então a comparação é feita
-// pedaço por pedaço.
+// A embalagem cadastrada para aquele código.
+//
+// Versão 8.5 — por que isto cresceu: o Luiz cadastrou a caixa certa e o peso
+// não veio. A comparação de antes era literal, e o cadastro de caixas não é
+// literal: a mesma linha costuma juntar vários códigos ("HT8040F / HT8040R",
+// às vezes com vírgula, ponto e vírgula ou quebra de linha), e o código do
+// item que está sendo liberado quase sempre traz a variação no fim
+// ("17TF2356-1"), enquanto a caixa foi cadastrada no código de família
+// ("17TF2356"). Nada disso batia.
+//
+// Agora a procura é em três passadas, da mais exata para a mais larga, e para
+// na primeira que achar — assim um código que existe exato nunca é roubado
+// por uma correspondência mais frouxa:
+//   1. igual;
+//   2. igual ignorando a variação do fim (-1, -2...) dos dois lados;
+//   3. um é começo do outro (família cadastrada, item com sufixo), exigindo
+//      pelo menos 4 caracteres pra não casar "1" com meio cadastro.
+const QL_SEPARADORES = /[\/,;\n\r|]+/;
+function qlCodigosDaEmbalagem(e){
+  return String((e && e.codigo) || '').split(QL_SEPARADORES).map(x=> normCodigo(x)).filter(Boolean);
+}
+function qlSemVariacao(c){ return String(c||'').replace(/-+\d+$/, ''); }
 function embalagemDoCodigo(codigo){
   const c = normCodigo(codigo);
   if(!c) return null;
-  return qEmbalagens.find(e=>{
-    const pedacos = String(e.codigo||'').split('/').map(x=> normCodigo(x)).filter(Boolean);
-    return pedacos.includes(c);
-  }) || null;
+  const base = qlSemVariacao(c);
+  const porIgual = qEmbalagens.find(e=> qlCodigosDaEmbalagem(e).includes(c));
+  if(porIgual) return porIgual;
+  const porBase = qEmbalagens.find(e=> qlCodigosDaEmbalagem(e).some(x=> qlSemVariacao(x) === base));
+  if(porBase) return porBase;
+  return qEmbalagens.find(e=> qlCodigosDaEmbalagem(e).some(x=>
+    x.length >= 4 && base.length >= 4 && (base.startsWith(x) || x.startsWith(base)))) || null;
+}
+// Peso da caixa como número. O cadastro é campo de texto livre, então chega
+// "13", "13,5", "13.5", "1.234,50" e às vezes "13 kg".
+function pesoEmbalagemNum(emb){
+  if(!emb) return NaN;
+  let t = String(emb.peso == null ? '' : emb.peso).replace(/[^0-9.,-]/g, '').trim();
+  if(!t) return NaN;
+  if(t.includes(',')) t = t.replace(/\./g, '').replace(',', '.');   // 1.234,50 -> 1234.50
+  return parseFloat(t);
 }
 // Peso bruto = peso líquido + peso da embalagem cadastrada. Fica calculado,
 // mas ainda dá pra digitar por cima quando a embalagem do dia for outra.
+// O peso da embalagem daquele item, como texto, pro campo que a tela do Caio
+// lê. Null quando não há cadastro: aí a tela dele mantém o comportamento
+// antigo em vez de receber um zero que parece medido.
+function pesoDaEmbalagemTexto(it){
+  const p = pesoEmbalagemNum(embalagemDoCodigo(it.itemCod));
+  return Number.isFinite(p) ? numBR(p, 3) : null;
+}
 function pesoBrutoSugerido(it){
   const liq = parseFloat(String(it.pesoLiq||'').replace(',','.'));
   if(!Number.isFinite(liq)) return null;
   const emb = embalagemDoCodigo(it.itemCod);
-  const pe = emb ? parseFloat(String(emb.peso||'').replace(',','.')) : NaN;
+  const pe = pesoEmbalagemNum(emb);
   if(!Number.isFinite(pe)) return null;
   return { total: liq + pe, embalagem: pe, emb };
 }
@@ -13360,6 +13600,18 @@ function espessuraConjunto(m){
 function numBR(n, casas){
   return n == null ? '' : n.toLocaleString('pt-BR', { maximumFractionDigits: casas == null ? 2 : casas });
 }
+// Tridisc (código com TF ou TT entre números: 17TF2356-1, 20TT1364-1). Nele
+// os discos 2 e 3 são medidos juntos: a espessura da lâmina do conjunto do
+// meio é uma só, como na folha de papel (28,11 · 56,01 · — · 28,09, somando
+// 112,21). Por isso o disco 3 não tem campo de Alt. total próprio.
+function ehTridisc(codigo){
+  return /\d(TF|TT)\d/i.test(normCodigo(codigo));
+}
+// O índice do disco que divide a medida com o anterior. Hoje só existe o
+// caso do tridisc (disco 3, índice 2); fica como função para o dia em que
+// aparecer outra montagem assim.
+function qlDiscoConjugado(codigo, k){ return ehTridisc(codigo) && k === 2; }
+
 // A foto da caixa é por CÓDIGO: tirada uma vez, vale pra sempre. É isso que
 // permite avisar "já consta no cadastro do item, não precisa de novo".
 function fotoDaCaixaDoCodigo(codigo){
@@ -13399,6 +13651,7 @@ function renderQualidadeLuiz(){
           <div class="ql-rascunho-topo">
             <strong>${escHtml(g.titulo)}</strong>
             <span class="chip item">${g.itens} ${g.itens===1?'item':'itens'}</span>
+            ${podeExcluirLiberacao() ? `<span class="x ql-excluir" onclick="event.stopPropagation(); excluirLiberacao('${jsAttr(g.grupoId)}')">excluir</span>` : ''}
           </div>
           <div class="detail-sub" style="margin:2px 0 0;">${escHtml(g.resumo)}</div>
           <div class="detail-sub" style="margin:2px 0 0;">Salva em ${escHtml(g.quando)}</div>
@@ -13421,8 +13674,121 @@ function renderQualidadeLuiz(){
         </div>`).join('')}
     </div>` : ''}
 
+    ${qlUltimasLancadas().length ? `
+    <div class="panel ql-bloco">
+      <h2 class="secao">Últimas liberações lançadas</h2>
+      <div class="detail-sub" style="margin:0 0 10px;">${qlUltimasLancadas().length === 1 ? 'A mais recente' : 'As ' + qlUltimasLancadas().length + ' mais recentes'}${podeExcluirLiberacao() ? ' — dá pra apagar uma lançada por engano.' : '.'}</div>
+      ${qlUltimasLancadas().map(g=>`
+        <div class="ql-rascunho" style="cursor:default;">
+          <div class="ql-rascunho-topo">
+            <strong>${escHtml(g.titulo)}</strong>
+            <span class="chip item">${g.itens} ${g.itens===1?'item':'itens'}</span>
+            ${podeExcluirLiberacao() ? `<span class="x ql-excluir" onclick="excluirLiberacao('${jsAttr(g.grupoId)}')">excluir</span>` : ''}
+          </div>
+          <div class="detail-sub" style="margin:2px 0 0;">${escHtml(g.resumo)}</div>
+          <div class="detail-sub" style="margin:2px 0 0;">Lançada em ${escHtml(g.quando)}${g.quem ? ' por ' + escHtml(g.quem) : ''}</div>
+        </div>`).join('')}
+    </div>` : ''}
+
     <button class="btn secondary ql-acao" type="button" onclick="irParaAba('cadastros-discos')">Cadastro dos itens</button>
   `;
+}
+
+// As liberações já lançadas, da mais nova pra mais velha, agrupadas pelo
+// lançamento. É daqui que sai a exclusão de uma lançada por engano — sem
+// isto, a única saída era mexer no banco.
+function qlUltimasLancadas(quantas){
+  const porGrupo = new Map();
+  qLiberacoes.filter(l=> l.status === 'liberado').forEach(l=>{
+    const g = l.grupo_id || l.certificado_id || l.id;
+    if(!porGrupo.has(g)) porGrupo.set(g, []);
+    porGrupo.get(g).push(l);
+  });
+  return [...porGrupo.entries()].map(([grupoId, itens])=>{
+    itens.sort((a,b)=> (a.seq||0)-(b.seq||0));
+    const p = itens[0] || {};
+    const codigos = [...new Set(itens.map(i=> i.item_cod).filter(Boolean))];
+    return {
+      grupoId, itens: itens.length,
+      titulo: p.cliente || codigos[0] || 'Liberação',
+      resumo: [codigos.join(', '), p.pv ? 'PV ' + p.pv : '', p.num_cq ? 'CQ ' + p.num_cq : ''].filter(Boolean).join(' · ') || '—',
+      quando: p.liberado_em ? new Date(p.liberado_em).toLocaleString('pt-BR') : '—',
+      quem: p.liberado_por_nome || '',
+      quandoOrd: p.liberado_em || '',
+    };
+  }).sort((a,b)=> String(b.quandoOrd).localeCompare(String(a.quandoOrd))).slice(0, quantas || 10);
+}
+
+// ---------------------------------------------------------------------------
+// Excluir uma liberação (Versão 8.5)
+//
+// Duas situações bem diferentes:
+//   · rascunho   — ninguém viu, some e pronto;
+//   · lançada    — existe um certificado criado por ela e o Comercial já
+//                  enxergou a peça como liberada. Some também, mas avisando
+//                  o que vai junto.
+//
+// As fotos e o histórico da liberação vão junto por cascata do banco. As
+// cópias que foram para a galeria do PV FICAM: elas passaram a ser do
+// pedido, não da liberação, e apagá-las tiraria do vendedor uma foto que ele
+// já pode ter mostrado pro cliente.
+function excluirLiberacao(grupoId){
+  if(!podeExcluirLiberacao()){ showToast('Você não tem permissão para excluir liberação.'); return; }
+  const linhas = qLiberacoes.filter(l=> (l.grupo_id || l.certificado_id || l.id) === grupoId);
+  if(!linhas.length){ showToast('Não achei essa liberação.'); return; }
+  const lancada = linhas.some(l=> l.status === 'liberado');
+  const certId = (linhas.find(l=> l.certificado_id) || {}).certificado_id || null;
+  // O certificado só cai junto se tiver nascido deste lançamento e não
+  // estiver segurando nenhuma outra liberação.
+  const certSozinho = certId && !qLiberacoes.some(l=>
+    l.certificado_id === certId && !linhas.some(x=> x.id === l.id));
+  const cert = certId ? (qEspelho.certificados ? qEspelho.certificados.get(certId) : null) : null;
+
+  const texto = lancada
+    ? 'Excluir esta liberação já lançada?\n\n' +
+      linhas.length + (linhas.length===1 ? ' item' : ' itens') +
+      (certSozinho ? ', e o certificado ' + ((cert && cert.cert) || linhas[0].num_cq || certId) + ' junto' : '') +
+      '.\nAs fotos da liberação vão junto; as que já foram para a galeria do PV ficam.\n\nIsso não tem como desfazer.'
+    : 'Excluir esta liberação não finalizada? Nada dela foi lançado ainda.';
+
+  confirmarAcao(texto, ()=> excluirLiberacaoConfirmado(grupoId, linhas, certSozinho ? certId : null),
+                { textoSim:'Excluir', textoNao:'Cancelar', perigo:true });
+}
+
+async function excluirLiberacaoConfirmado(grupoId, linhas, certId){
+  // O registro de que alguém apagou vai ANTES: a cascata do banco leva o
+  // histórico da liberação junto com ela, então esta linha nasce solta de
+  // propósito (liberacao_id nulo) pra sobreviver ao apagamento.
+  try{
+    await sb.from('qualidade_historico').insert([{
+      liberacao_id: null,
+      quem: currentUser ? currentUser.id : null,
+      quem_nome: (currentProfile && currentProfile.nome) || null,
+      acao: 'Liberação excluída',
+      detalhe: linhas.length + ' item(ns) · ' +
+               [...new Set(linhas.map(l=> l.item_cod).filter(Boolean))].join(', ') +
+               (linhas[0] && linhas[0].pv ? ' · PV ' + linhas[0].pv : '') +
+               (certId ? ' · certificado ' + certId + ' excluído junto' : ''),
+    }]);
+  }catch(e){ console.warn('Não consegui registrar a exclusão no histórico:', e); }
+
+  const { error } = await sb.from('qualidade_liberacoes').delete().in('id', linhas.map(l=> l.id));
+  if(error){ mostrarErroSupabase('Erro ao excluir a liberação', error); return; }
+  if(certId){
+    const { error: e2 } = await sb.from('qualidade_certificados').delete().eq('id', certId);
+    if(e2) console.warn('Liberação excluída, mas o certificado ficou:', e2.message || e2);
+  }
+  // O espelho do módulo do Caio também precisa saber, senão a linha some do
+  // banco e continua na tela dele até alguém recarregar a página.
+  ['liberacoes','certificados'].forEach(coll=>{
+    const m = qEspelho[coll]; if(!m) return;
+    if(coll === 'liberacoes') linhas.forEach(l=> m.delete(l.id));
+    else if(certId) m.delete(certId);
+    if(typeof qAvisar === 'function') qAvisar(coll);
+  });
+  await carregarLiberacoes();
+  renderQualidadeLuiz();
+  showToast('Liberação excluída.');
 }
 // Liberações já lançadas cujo aviso por e-mail não saiu. A liberação está
 // gravada e o Comercial já a enxerga — aqui é só a comunicação pendente.
@@ -13495,9 +13861,26 @@ function medicoesVazias(tipo){
   return { livres: [] };   // peças: campos nomeados por quem preenche
 }
 
+// As caixas mudam durante o dia — alguém cadastra uma enquanto o Luiz está
+// no chão de fábrica com a tela aberta desde a manhã. Relê só esta tabela
+// (é pequena) toda vez que a liberação abre, pra o peso da embalagem já
+// estar lá na primeira vez que ele digita o código.
+async function recarregarEmbalagens(){
+  try{
+    const { data, error } = await sb.from('qualidade_embalagens').select('*');
+    if(!error && data) qEmbalagens = data;
+  }catch(e){ console.warn('Embalagens indisponíveis:', e); }
+}
+
 function abrirLiberacao(grupoId){
   if(!podeAlterarQualidade()){ showToast('Você não tem permissão para registrar liberação.'); return; }
   qlArquivos = {};
+  // Sem redesenhar o formulário: só a linha do peso bruto se refaz, pra não
+  // tirar o cursor de onde ele estiver.
+  recarregarEmbalagens().then(()=>{
+    if(!qlEdicao) return;
+    qlEdicao.itens.forEach((_, i)=> qlAtualizarPesoBruto(i));
+  });
   if(grupoId){
     const linhas = qLiberacoes.filter(l=> (l.grupo_id || l.id) === grupoId && l.status === 'rascunho')
                               .sort((a,b)=> (a.seq||0)-(b.seq||0));
@@ -13604,7 +13987,7 @@ function qlItemHtml(it, i){
     <div class="grid2">
       <div class="field"><label>PV</label><input id="ql-pv-${i}" value="${escHtml(it.pv)}" oninput="qlCampo(${i},'pv',this.value)"></div>
       <div class="field"><label>OP</label><input id="ql-op-${i}" value="${escHtml(it.op)}" oninput="qlCampo(${i},'op',this.value)"></div>
-      <div class="field"><label>Código do item</label><input id="ql-cod-${i}" value="${escHtml(it.itemCod)}" oninput="qlCampo(${i},'itemCod',this.value); qlAtualizarPesoBruto(${i})"></div>
+      <div class="field"><label>Código do item</label><input id="ql-cod-${i}" value="${escHtml(it.itemCod)}" oninput="qlCodigoDigitado(${i}, this.value)"></div>
       <div class="field"><label>Cliente</label><input id="ql-cli-${i}" value="${escHtml(it.cliente)}" oninput="qlCampo(${i},'cliente',this.value)"></div>
       <div class="field full"><label>Item / descrição</label><input id="ql-desc-${i}" value="${escHtml(it.descricao)}" oninput="qlCampo(${i},'descricao',this.value)"></div>
     </div>
@@ -13625,7 +14008,7 @@ function qlItemHtml(it, i){
     </div>
     <div class="detail-sub" id="ql-pesototal-${i}" style="margin:4px 0 0;">${textoPesoTotal(it)}</div>
 
-    ${disco ? qlMedidasDiscoHtml(it, i) : qlMedidasPecaHtml(it, i)}
+    <div id="ql-medidas-${i}">${disco ? qlMedidasDiscoHtml(it, i) : qlMedidasPecaHtml(it, i)}</div>
 
     <div class="ql-secao">Conferências</div>
     ${QL_CONFERENCIAS.map(c=>`
@@ -13667,13 +14050,15 @@ function qlMedidasDiscoHtml(it, i){
   </div>
   <div class="ql-tabela-medidas">
     ${(m.discos||[]).map((d, k)=>`
-      <div class="ql-disco">
-        <div class="ql-disco-nome">Disco ${String(k+1).padStart(2,'0')}</div>
+      <div class="ql-disco${qlDiscoConjugado(it.itemCod, k) ? ' conjugado' : ''}">
+        <div class="ql-disco-nome">Disco ${String(k+1).padStart(2,'0')}${qlDiscoConjugado(it.itemCod, k+1) ? ' + 03' : ''}</div>
         <div class="ql-leituras">
           ${[0,1,2,3].map(j=>`<input inputmode="decimal" value="${escHtml(d.leituras[j]||'')}" placeholder="—" oninput="qlLeitura(${i},${k},${j},this.value)">`).join('')}
         </div>
         <div class="ql-media"><span>Média</span><b id="ql-media-${i}-${k}">${mediaTexto(d.leituras)}</b></div>
-        <div class="ql-alttotal"><span>Alt. total</span><input inputmode="decimal" value="${escHtml(d.altTotal||'')}" oninput="qlDiscoAltTotal(${i},${k},this.value)"></div>
+        ${qlDiscoConjugado(it.itemCod, k)
+          ? `<div class="ql-alttotal"><span>Alt. total</span><div class="ql-conjugado">medida junto com o Disco 02</div></div>`
+          : `<div class="ql-alttotal"><span>Alt. total${qlDiscoConjugado(it.itemCod, k+1) ? ' (discos 02 e 03)' : ''}</span><input inputmode="decimal" value="${escHtml(d.altTotal||'')}" oninput="qlDiscoAltTotal(${i},${k},this.value)"></div>`}
         <div class="ql-diam"><span>Diâm. ext.</span><input inputmode="decimal" value="${escHtml(d.de||'')}" oninput="qlDiscoDiam(${i},${k},'de',this.value)"></div>
         <div class="ql-diam"><span>Diâm. int.</span><input inputmode="decimal" value="${escHtml(d.di||'')}" oninput="qlDiscoDiam(${i},${k},'di',this.value)"></div>
       </div>`).join('')}
@@ -13681,7 +14066,7 @@ function qlMedidasDiscoHtml(it, i){
   <div class="grid2">
     <div class="field"><label>Espessura do conjunto</label>
       <div class="ql-calculado"><b id="ql-espessura-${i}">${(()=>{ const x = espessuraConjunto(m); return x == null ? '—' : numBR(x,2); })()}</b>
-        <span class="detail-sub" style="margin:0;">soma das alturas totais</span></div>
+        <span class="detail-sub" style="margin:0;">soma das alturas totais${ehTridisc(it.itemCod) ? ' (tridisc: discos 02 e 03 contam uma vez)' : ''}</span></div>
     </div>
     <div class="field"><label>Dureza (4 leituras)</label>
       <div class="ql-leituras">
@@ -13735,6 +14120,27 @@ function qlMedidasPecaHtml(it, i){
 // Edição em memória (nada vai ao banco antes de salvar ou lançar)
 // ---------------------------------------------------------------------------
 function qlCampo(i, campo, valor){ if(qlEdicao) qlEdicao.itens[i][campo] = valor; }
+// O código do item decide duas coisas na tela: o peso da embalagem e, no
+// tridisc, se os discos 02 e 03 dividem a Alt. total. O peso é só um texto
+// que se atualiza; a segunda muda os campos, então exige redesenhar — mas só
+// quando a resposta muda de verdade, senão o cursor pula a cada tecla.
+function qlCodigoDigitado(i, valor){
+  const it = qlEdicao && qlEdicao.itens[i];
+  if(!it) return;
+  const antes = ehTridisc(it.itemCod);
+  it.itemCod = valor;
+  qlAtualizarPesoBruto(i);
+  if(it.tipo === 'discos' && ehTridisc(valor) !== antes){
+    qlMedicoes(i, 'discos');      // zera a Alt. total do disco 3, se for o caso
+    qlAtualizarEspessura(i);
+    const bloco = document.getElementById('ql-medidas-' + i);
+    if(bloco){
+      bloco.innerHTML = qlMedidasDiscoHtml(it, i);
+      const campo = document.getElementById('ql-cod-' + i);
+      if(campo){ campo.focus(); try{ campo.setSelectionRange(valor.length, valor.length); }catch(e){} }
+    }
+  }
+}
 function qlConferencia(i, id, v){ qlEdicao.itens[i].conferencias[id] = !!v; }
 function qlSimNao(i, campo, v){
   qlEdicao.itens[i][campo] = (qlEdicao.itens[i][campo] === v) ? null : v;   // clicar de novo desmarca
@@ -13757,6 +14163,10 @@ function qlMedicoes(i, tipo){
       altTotal: (d && d.altTotal) || ''
     }));
     if(!Array.isArray(it.medicoes.dureza)) it.medicoes.dureza = ['','','',''];
+    // Tridisc: a Alt. total do disco 3 está dentro da do disco 2. Deixá-la
+    // preenchida contaria duas vezes na espessura do conjunto e encheria a
+    // coluna do disco 3 em Informações dos Jogos, que no papel fica vazia.
+    if(ehTridisc(it.itemCod) && it.medicoes.discos[2]) it.medicoes.discos[2].altTotal = '';
   }
   return it.medicoes;
 }
@@ -13797,7 +14207,17 @@ function mediaTexto(leituras){
 // olhar em vez de somar de cabeça.
 function textoPesoBruto(it){
   const s = pesoBrutoSugerido(it);
-  if(!s) return embalagemDoCodigo(it.itemCod) ? '' : 'Embalagem deste código não está cadastrada — digite o peso bruto.';
+  if(!s){
+    // Três motivos diferentes para a conta não sair, e o Luiz precisa saber
+    // qual é — senão fica achando que o cadastro está errado quando o que
+    // falta é o peso líquido.
+    const emb = embalagemDoCodigo(it.itemCod);
+    if(!String(it.itemCod||'').trim()) return '';
+    if(!emb) return 'Embalagem deste código não está cadastrada — digite o peso bruto.';
+    if(!Number.isFinite(pesoEmbalagemNum(emb)))
+      return 'A embalagem ' + escHtml(emb.codigo || '') + ' está cadastrada sem peso — digite o peso bruto ou complete o cadastro.';
+    return 'Preencha o peso líquido para somar a embalagem.';
+  }
   const jaIgual = parseFloat(String(it.pesoBruto||'').replace(',','.')) === Math.round(s.total*1000)/1000;
   return 'Líquido + embalagem (' + numBR(s.embalagem, 3) + ' kg' + (s.emb && s.emb.codigo ? ', ' + escHtml(s.emb.codigo) : '') + ') = <b>' +
          numBR(s.total, 3) + ' kg</b>' +
@@ -14038,7 +14458,12 @@ function jogoDaLiberacao(item, jogoAtual, numeroCq){
 
 function itemParaLinha(item, i, grupoId, certificadoId, status){
   return {
-    id: item.id || (grupoId + '-' + (i+1)),
+    // A 1ª liberação mora no id do certificado e as outras em "<cert>~2",
+    // "<cert>~3" — é a convenção que o app de Qualidade usa para achar as
+    // liberações de um certificado. Como o certificado criado no lançamento
+    // nasce com o id do próprio grupo (ver qlLancarConfirmado), guardar a
+    // liberação com o id do grupo faz as duas pontas baterem.
+    id: item.id || (i === 0 ? grupoId : grupoId + '~' + (i+1)),
     grupo_id: grupoId,
     certificado_id: certificadoId || null,
     seq: i + 1,
@@ -14047,6 +14472,17 @@ function itemParaLinha(item, i, grupoId, certificadoId, status){
     qtd: item.qtd || null, op: item.op || null, pv: item.pv || null,
     peso_unit: item.pesoUnit || null, peso_liq: item.pesoLiq || null, peso_bruto: item.pesoBruto || null,
     volume: item.volume || null, qtd_jogos: item.qtdJogos || null,
+    // Versão 8.5 — os três campos que a tela do Caio lê e a do Luiz não
+    // preenchia, e por isso a folha dele saía sem volume e com o peso bruto
+    // errado. A tela do Caio não guarda peso bruto: ela REFAZ a conta como
+    // "peso líquido + peso do pallet (peças) ou da embalagem (discos)". Se
+    // esses campos ficam vazios, ela soma zero (ou os 12 kg que assume por
+    // padrão no pallet) e mostra um número diferente do que o Luiz liberou.
+    // Gravando aqui o peso da embalagem que foi usado na conta, as duas
+    // telas chegam ao mesmo valor a partir do mesmo cadastro.
+    caixa: item.tipo === 'discos' ? (item.volume || null) : null,
+    caixa_peso: item.tipo === 'discos' ? pesoDaEmbalagemTexto(item) : null,
+    pallet_peso: item.tipo === 'discos' ? null : pesoDaEmbalagemTexto(item),
     pedido_id: item.pedidoId || null, item_id: item.itemId || null,
     sem_pedido_motivo: item.pedidoId ? null : (item.semPedidoMotivo || null),
     medicoes: item.medicoes || null, conferencias: item.conferencias || null,
@@ -14107,7 +14543,10 @@ async function qlLancarConfirmado(){
   }
   const d = new Date();
   const dataBR = String(d.getDate()).padStart(2,'0') + '/' + String(d.getMonth()+1).padStart(2,'0') + '/' + d.getFullYear();
-  const certId = 'lib' + Date.now().toString(36) + Math.random().toString(36).slice(2,6);
+  // O certificado herda o id do grupo do lançamento. Não é economia de
+  // código: é o que faz a liberação nº 1 (guardada nesse mesmo id) ser
+  // reconhecida pelo app do Caio como a liberação daquele certificado.
+  const certId = qlEdicao.grupoId;
 
   // 2) o certificado: uma linha por item em cliente/item/OP, do jeito que a
   //    lista do Caio já aceita. Status vazio = ainda não emitido.
@@ -14299,15 +14738,21 @@ function montarEmailLiberacao(itens, cert, quem){
 // continua vendo que a peça foi liberada.
 async function avisarLiberacaoPorEmail(itens, cert, idsLiberacao){
   const cfg = qualidadeConfig || {};
-  if(cfg.email_ativo === false){ await marcarEmailLiberacao(idsLiberacao, 'nao_aplicavel', null); return; }
-  const para = (cfg.email_para && String(cfg.email_para).trim()) || QL_EMAIL_PADRAO;
+  const dest = destinatariosDe('liberacao', (cfg.email_para && String(cfg.email_para).trim()) || QL_EMAIL_PADRAO, cfg.email_cc || '');
+  if(cfg.email_ativo === false || !dest.ativo){ await marcarEmailLiberacao(idsLiberacao, 'nao_aplicavel', null); return; }
+  const para = dest.para;
+  // Versão 8.5 — o vendedor interno do pedido entra em cópia. Quem vendeu é
+  // quem vai dar a notícia ao cliente, então saber da liberação na hora vale
+  // mais pra ele do que pra qualquer lista fixa. Representante externo não
+  // entra: ele não acompanha a produção por aqui.
+  const cc = juntarEmails([dest.cc, emailsDosVendedoresInternos(itens)], [para]);
   const quem = (currentProfile && currentProfile.nome) || '';
   const { html, texto } = montarEmailLiberacao(itens, cert, quem);
   const assunto = 'Liberação da Qualidade — ' + (itens[0] && itens[0].pv ? 'PV ' + itens[0].pv + ' · ' : '') +
                   'certificado ' + cert.cert;
   try{
     const { data, error } = await sb.functions.invoke('enviar-email-outlook', {
-      body: { to: para, cc: (cfg.email_cc || null), subject: assunto, text: texto, html }
+      body: { to: para, cc: (cc || null), subject: assunto, text: texto, html }
     });
     const problema = (error && (error.message || 'falha ao chamar a function')) || (data && data.error) || null;
     if(problema){
@@ -14323,6 +14768,27 @@ async function avisarLiberacaoPorEmail(itens, cert, idsLiberacao){
     showToast('Liberação salva, mas o aviso por e-mail não saiu. Dá pra reenviar depois.', 7000);
   }
 }
+// Os e-mails dos vendedores internos dos pedidos desta liberação. "Interno"
+// é o que o cadastro de representantes chama de equipe interna — a mesma
+// marca que decide o bônus. O e-mail sai de lá também, então nada aqui é
+// digitado à mão nem fica desatualizado.
+function emailsDosVendedoresInternos(itens){
+  const nomes = new Set();
+  (itens||[]).forEach(it=>{
+    const p = it.pedidoId ? pedidosTodos.find(x=> x.dbId === it.pedidoId || x.id === it.pedidoId) : null;
+    if(!p) return;
+    if(p.vendedor) nomes.add(p.vendedor);
+    if(p.representanteResponsavel) nomes.add(p.representanteResponsavel);
+  });
+  const out = [];
+  nomes.forEach(nome=>{
+    const r = representantePorNome(nome);
+    if(r && r.equipe === 'interna' && r.email) out.push(r.email);
+    else if(!r && EMAIL_VENDEDOR[nome] && VENDEDORES_BONUS.includes(nome)) out.push(EMAIL_VENDEDOR[nome]);
+  });
+  return out.join(', ');
+}
+
 async function marcarEmailLiberacao(ids, situacao, erro){
   if(!ids || !ids.length) return;
   try{
@@ -15162,7 +15628,16 @@ window.__iniciarQualidade = () => {
     }
     for (const [cid, list] of by) {
       list.sort((a, b) => (a[0] === cid ? -1 : b[0] === cid ? 1 : (a[2] - b[2]) || (a[0] < b[0] ? -1 : 1)));
-      if (list[0][0] !== cid) list.unshift([cid, null, 1]);
+      // Versão 8.5: aqui o app inventava uma liberação vazia na posição 1
+      // sempre que a 1ª liberação do certificado não estivesse guardada no
+      // id do próprio certificado. As liberações que nascem na tela do Luiz
+      // não estão (o id delas vem do lançamento), então o Caio abria o
+      // certificado e via uma folha em branco — sem item, quantidade, PV,
+      // pesos nem volume — enquanto a liberação de verdade ficava atrás.
+      // Agora, se o certificado JÁ TEM liberação, ela é a primeira. Só
+      // certificado sem nenhuma é que ganha a folha em branco, e isso quem
+      // faz é `libsOfCert`.
+      if (!list.length) list.push([cid, null, 1]);
     }
     return by;
   }
@@ -17352,11 +17827,17 @@ window.__iniciarQualidade = () => {
     const use = window.claude && typeof window.claude.use === 'function' ? (n) => window.claude.use(n).catch(() => null) : () => Promise.resolve(null);
     const [db, user, downloads] = await Promise.all([use('db'), use('user'), use('downloads')]);
     S.downloads = downloads;
-    if (downloads) { $('exportBtn').hidden = false; $('htmlBtn').hidden = false; }
+    // Versão 8.5: "Exportar Excel" e "salvar HTML" eram como o app antigo
+    // guardava os dados — ele não tinha banco. Agora tem, com backup do
+    // próprio Supabase, e baixar uma cópia solta só cria uma versão paralela
+    // que envelhece. Os botões ficam escondidos; `S.downloads` continua
+    // ligado porque é por ele que sai o "Baixar Excel" da planilha dos jogos,
+    // que é documento pro cliente, não cópia de segurança.
     window.addEventListener('online', () => { S.offline = false; setSync(); backupSoon(); });
     if (!db) { noData(); return; }
     S.db = db;
-    $('backupBtn').hidden = false;
+    // Versão 8.5: idem para os backups no navegador. Ficavam na máquina de
+    // uma pessoa só e já não representam o que está no banco.
     renderBkStatus();
     subscribeBackupState(db);
     { const v = readLocal(); if (v) BK.localHash = v.hash || ''; }
