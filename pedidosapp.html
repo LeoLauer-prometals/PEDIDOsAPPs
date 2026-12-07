@@ -1863,6 +1863,118 @@
     }
     .main{ margin:0 auto; width:100%; }
   }
+  /* ══════════════════════════════════════════════════════════
+     VERSÃO 8.9 — REPAGINAÇÃO
+     Pedido do usuário: "a parte de certificados tem uma animação ao entrar,
+     achei muito bonito o layout também, pode colocar um parecido no
+     aplicativo todo? mas mantenha funcional, estético e as informações
+     claras".
+
+     O que foi trazido do módulo de Qualidade, e por quê:
+
+       · a ENTRADA de cada tela (um deslize de 8px em .38s). Dá a sensação de
+         que a tela chegou, em vez de piscar. É curta de propósito: animação
+         que se faz notar vira espera.
+       · a FAIXA DE FUSÃO abaixo do cabeçalho — assinatura visual da casa.
+       · a TIPOGRAFIA dos títulos: maior, mais apertada, com a fonte de
+         display. É o que mais muda a sensação de "produto".
+       · o acabamento de CARTÕES, BOTÕES e CAMPOS: raio maior, borda mais
+         suave, sombra de verdade.
+
+     Este bloco é ADITIVO: vem depois de tudo e só sobrescreve acabamento,
+     nunca posição nem comportamento. Nenhuma regra aqui usa `id`, então as
+     regras do módulo de Qualidade (`#q-raiz ...`, que têm id) continuam
+     ganhando e aquele módulo segue exatamente como estava.
+     ══════════════════════════════════════════════════════════ */
+  :root{
+    --f-body-app: -apple-system, "Segoe UI", system-ui, Roboto, Arial, sans-serif;
+    --f-display-app: "Archivo", "Inter", -apple-system, "Segoe UI", system-ui, Roboto, sans-serif;
+    --fusao-a: #f07a1f;
+    --fusao-b: #ffb703;
+    --fusao-c: #60a5fa;
+  }
+
+  /* ---- a entrada de cada tela ------------------------------------------ */
+  @keyframes telaEntra{
+    from{ opacity:0; transform:translateY(8px); }
+    to{ opacity:1; transform:none; }
+  }
+  .main > section{ animation: telaEntra .38s cubic-bezier(.2,.8,.2,1); }
+
+  /* ---- a faixa de fusão ------------------------------------------------- */
+  body:not(.logado) .fusao-barra{ display:none; }
+  .fusao-barra{
+    position:relative; height:2px; margin:0 0 26px; border-radius:999px;
+    overflow:hidden; opacity:.6;
+    /* Apaga nas pontas em vez de cortar reto: assim ela é um acabamento e
+       não parece uma barra de progresso parada no meio. */
+    -webkit-mask-image:linear-gradient(90deg, transparent, #000 12%, #000 88%, transparent);
+    mask-image:linear-gradient(90deg, transparent, #000 12%, #000 88%, transparent);
+  }
+  .fusao-barra::before{
+    content:''; position:absolute; inset:0; width:300%;
+    background:linear-gradient(90deg,
+      var(--fusao-a), var(--fusao-b), var(--fusao-c),
+      var(--fusao-a), var(--fusao-b), var(--fusao-c),
+      var(--fusao-a), var(--fusao-b), var(--fusao-c));
+    animation: fusaoCorre 9s linear infinite;
+  }
+  @keyframes fusaoCorre{ from{ transform:translateX(0); } to{ transform:translateX(-66.666%); } }
+
+  /* ---- títulos ---------------------------------------------------------- */
+  .main h1, .saudacao h1{
+    font-family:var(--f-display-app); font-stretch:106%;
+    font-size:clamp(25px, 2.3vw, 31px); font-weight:800;
+    letter-spacing:-.02em; line-height:1.08; margin:0 0 7px;
+  }
+  .main .subhead{ font-size:13.5px; line-height:1.55; max-width:88ch; }
+  .main h2.secao{
+    font-family:var(--f-display-app); font-stretch:104%;
+    letter-spacing:.02em;
+  }
+
+  /* ---- cartões e painéis ------------------------------------------------ */
+  .main .panel, .main .filtro-panel{
+    border-radius:16px; box-shadow:0 1px 2px rgba(0,0,0,.18), 0 8px 24px rgba(0,0,0,.18);
+  }
+  .main .painel-card{ border-radius:16px; }
+  .main .painel-card .valor{
+    font-family:var(--f-display-app); font-stretch:106%;
+    font-size:30px; font-weight:800; letter-spacing:-.02em;
+  }
+  /* Rótulo de uma ou duas linhas deixava os números em alturas diferentes
+     na mesma fileira; o olho lê a fileira como uma linha só, então eles
+     precisam começar no mesmo lugar. */
+  .main .painel-card .label{ letter-spacing:.5px; min-height:2.5em; }
+
+  /* ---- campos e busca --------------------------------------------------- */
+  .main .toolbar > input[type="text"]{
+    border-radius:999px; padding-left:17px; height:44px;
+  }
+  .main input, .main select, .main textarea{ border-radius:11px; }
+  .main input:focus, .main select:focus, .main textarea:focus{
+    outline:none; border-color:var(--accent);
+    box-shadow:0 0 0 3px var(--accent-soft);
+  }
+
+  /* ---- botões ----------------------------------------------------------- */
+  .main .btn{ border-radius:999px; }
+  .main .btn:active{ transform:translateY(1px); }
+  .main .filtro-toggle-btn{ border-radius:999px; }
+  .main .icon-btn{ border-radius:12px; }
+
+  /* ---- tabelas ---------------------------------------------------------- */
+  .main thead th{ letter-spacing:.6px; font-size:10.5px; }
+  .main tbody tr{ transition:background-color .12s; }
+
+  /* ---- quem não quer movimento ------------------------------------------
+     Respeitar isto não é detalhe: tem gente que sente enjoo com animação de
+     interface, e o sistema operacional já sabe disso. */
+  @media (prefers-reduced-motion: reduce){
+    .main > section{ animation:none; }
+    .fusao-barra::before{ animation:none; }
+  }
+
 </style>
 </head>
 <body>
@@ -1985,6 +2097,12 @@
         <button class="icon-btn" type="button" onclick="fazerLogout()" title="Sair do sistema"><span class="ico" data-icone="sair"></span></button>
       </div>
     </div>
+
+    <!-- Versão 8.9 — a faixa de fusão que já existia no módulo de Qualidade.
+         É um detalhe pequeno e é de propósito: ela se move devagar, não pisca
+         e não disputa atenção com nada. Serve de assinatura visual, separando
+         o cabeçalho do conteúdo sem precisar de mais uma linha cinza. -->
+    <div class="fusao-barra" aria-hidden="true"></div>
 
     <!-- VENDAS / FORMULARIO -->
     <section id="tab-vendas" style="display:none">
@@ -3292,6 +3410,16 @@
         </div>
 
         <div class="panel">
+          <h2 class="secao">Arquivos no OneDrive</h2>
+          <div class="detail-sub" style="margin-bottom:10px;">Arquivo novo vai sozinho pra pasta do PV no OneDrive. Este botão é pro <strong>acervo</strong>: tudo que já estava no aplicativo antes disso existir. Dá pra fechar a página no meio — da próxima vez continua de onde parou.</div>
+          <div id="od-situacao" class="detail-sub" style="margin:0 0 10px;">—</div>
+          <div class="actions-row">
+            <button class="btn small" type="button" id="od-btn" onclick="odAlternarCopia()">Copiar o que falta</button>
+            <button class="btn small secondary" type="button" onclick="odContar()">Atualizar a conta</button>
+          </div>
+        </div>
+
+        <div class="panel">
           <h2 class="secao">Avisos por e-mail</h2>
           <div class="detail-sub" style="margin-bottom:10px;">Quem recebe cada aviso. Digite o e-mail e aperte Enter (ou vírgula) pra acrescentar; clique no × pra tirar. Vale na hora pra todo mundo — não precisa publicar o site de novo.</div>
           <div id="cfg-emails-lista"><div class="detail-sub" style="margin:0;">Carregando...</div></div>
@@ -3345,7 +3473,7 @@
    ═══════════════════════════════════════════════════════════════ */
 // Versão exibida discretamente na barra lateral (ver #brand-version) — só
 // precisa trocar aqui quando lançar uma atualização nova.
-const APP_VERSION = '8.7';
+const APP_VERSION = '8.9';
 const SUPABASE_URL = 'https://chcckzziyrvdyjyxncgv.supabase.co';
 const SUPABASE_ANON_KEY = 'sb_publishable_3DRYi8H-u1HZHpaILRTGFg_rUw4WznA';
 const ANEXOS_BUCKET = 'anexos-pedidos';
@@ -3959,6 +4087,7 @@ function preencherConfiguracoes(){
   if(isAdmin()){
     if(emailDestinatarios) renderEmailDestinatarios();
     else carregarEmailDestinatarios().then(renderEmailDestinatarios);
+    odContar();
   }
 }
 
@@ -4011,6 +4140,78 @@ function renderEmailDestinatarios(){
       ${campo('cc', 'Em cópia', 'Ninguém em cópia.')}
     </div>`;
   }).join('');
+}
+
+// ===========================================================================
+// VERSÃO 8.8 — COPIAR O ACERVO PRO ONEDRIVE
+// ===========================================================================
+// O aplicativo tem anos de arquivo guardado. Copiar tudo de uma vez numa
+// chamada só não funciona: a Edge Function tem tempo limitado e a rede da
+// firma não é a de um datacenter. Então vai em lotes pequenos, mostrando
+// quantos faltam, e dá pra parar no meio — o que já foi fica marcado no
+// banco, e a próxima rodada começa de onde esta parou.
+let odRodando = false;
+let odParar = false;
+
+async function odContar(){
+  const el = document.getElementById('od-situacao');
+  try{
+    const { data, error } = await sb.rpc('onedrive_pendentes');
+    if(error) throw error;
+    const c = (Array.isArray(data) ? data[0] : data) || {};
+    const pend = Number(c.pendentes||0), erro = Number(c.com_erro||0), feito = Number(c.copiados||0);
+    if(el) el.innerHTML = pend
+      ? '<strong>' + pend + '</strong> ' + (pend===1?'arquivo ainda não foi':'arquivos ainda não foram') +
+        ' pro OneDrive · ' + feito + ' já ' + (feito===1?'foi':'foram') +
+        (erro ? ' · <span style="color:var(--erro);">' + erro + ' com erro na última tentativa</span>' : '')
+      : '<strong>Tudo copiado.</strong> ' + feito + ' ' + (feito===1?'arquivo está':'arquivos estão') + ' no OneDrive.';
+    return pend;
+  }catch(e){
+    if(el) el.innerHTML = '<span style="color:var(--erro);">Não consegui contar. Rodou a <code>migracao_8_8.sql</code>?</span>';
+    return null;
+  }
+}
+
+function odAlternarCopia(){
+  if(odRodando){ odParar = true; return; }
+  odCopiarAcervo();
+}
+
+async function odCopiarAcervo(){
+  if(odRodando) return;
+  odRodando = true; odParar = false;
+  const btn = document.getElementById('od-btn');
+  const el = document.getElementById('od-situacao');
+  if(btn) btn.textContent = 'Parar';
+  let copiados = 0, falhas = 0, rodadas = 0;
+  try{
+    while(!odParar){
+      const { data: fila, error } = await sb.rpc('onedrive_fila', { p_limite: 20 });
+      if(error) throw error;
+      const ids = (fila||[]).map(f=> f.id);
+      if(!ids.length) break;
+      const r = await copiarMidiasParaOneDrive(ids);
+      if(!r){ falhas += ids.length; break; }       // function fora do ar: para em vez de girar à toa
+      copiados += r.copiadas || 0;
+      falhas += (r.total || 0) - (r.copiadas || 0);
+      rodadas++;
+      if(el) el.innerHTML = 'Copiando... <strong>' + copiados + '</strong> ' +
+        (copiados===1?'arquivo':'arquivos') + ' até agora' + (falhas ? ' · ' + falhas + ' com erro' : '') + '.';
+      // Um respiro entre lotes: o Graph limita quantas chamadas aceita
+      // seguidas, e apressar aqui só faz ele recusar.
+      await new Promise(r2=> setTimeout(r2, 400));
+      if(rodadas > 500) break;                     // trava de segurança
+    }
+  }catch(e){
+    console.error('Cópia do acervo parou:', e);
+    showToast('A cópia parou: ' + (e.message || e), 6000);
+  }
+  odRodando = false;
+  if(btn) btn.textContent = 'Copiar o que falta';
+  await odContar();
+  showToast(odParar
+    ? 'Parado. ' + copiados + ' arquivo(s) copiados nesta rodada — o resto continua marcado como pendente.'
+    : copiados + ' arquivo(s) copiados' + (falhas ? ', ' + falhas + ' com erro' : '') + '.', 7000);
 }
 
 async function cfgGravarDestinatarios(chave, patch){
@@ -6093,8 +6294,9 @@ async function galeriaAdicionarArquivo(){
     tipo: 'outro', nome: up.nome, arquivo_path: up.path, criado_por: currentUser.id
   }));
   if(!payload.length) return;
-  const { error } = await sb.from('galeria_midias').insert(payload);
+  const { data: inseridas, error } = await sb.from('galeria_midias').insert(payload).select('id');
   if(error){ mostrarErroSupabase('Erro ao salvar na galeria', error); return; }
+  copiarMidiasParaOneDrive((inseridas||[]).map(m=> m.id));   // Versão 8.8
   galeriaMidias = await fetchGaleria();
   fileInput.value = '';
   renderGaleria();
@@ -6166,7 +6368,7 @@ async function salvarMidias(id, silencioso){
   if(!novos.length){ if(!silencioso) showToast('Esses arquivos já estão salvos na galeria.'); return; }
 
   const payload = novos.map(c=>({ vendedor, cliente, subpasta, pasta: subpasta, pedido_id: p.dbId, tipo: c.tipo, nome: c.nome, arquivo_path: c.path }));
-  const { error } = await sb.from('galeria_midias').insert(payload);
+  const { data: inseridas, error } = await sb.from('galeria_midias').insert(payload).select('id');
   if(error){
     console.error(error);
     if(erroPareceSessaoExpirada(error)){
@@ -6181,6 +6383,7 @@ async function salvarMidias(id, silencioso){
     return;
   }
 
+  copiarMidiasParaOneDrive((inseridas||[]).map(m=> m.id));   // Versão 8.8
   galeriaMidias = await fetchGaleria();
   renderGaleria();
   if(!silencioso){
@@ -6205,8 +6408,9 @@ async function adicionarArquivoGaleriaPedido(id){
     tipo: 'outro', nome: up.nome, arquivo_path: up.path, criado_por: currentUser.id
   }));
   if(!payload.length) return;
-  const { error } = await sb.from('galeria_midias').insert(payload);
+  const { data: inseridas, error } = await sb.from('galeria_midias').insert(payload).select('id');
   if(error){ mostrarErroSupabase('Erro ao salvar na galeria', error); return; }
+  copiarMidiasParaOneDrive((inseridas||[]).map(m=> m.id));   // Versão 8.8
   galeriaMidias = await fetchGaleria();
   showToast(payload.length > 1 ? (payload.length + ' arquivos adicionados à galeria do pedido.') : 'Arquivo adicionado à galeria do pedido.');
   openDetail(id);
@@ -14759,17 +14963,16 @@ async function fotoDaLiberacaoNoCadastro(item, enviadas){
 // e nada do que acontece aqui pode atrasar ou derrubar isso. Se a pasta não
 // for criada hoje, a primeira liberação cria depois — a função usa o mesmo
 // nome nos dois caminhos.
+// Versão 8.8: a pasta só NASCE aqui. Os arquivos (a ordem de compra
+// inclusive) vão todos pelo mesmo caminho — a Galeria —, pra não existirem
+// duas regras diferentes de "como um arquivo chega no OneDrive" e o mesmo
+// arquivo acabar subindo duas vezes com nomes diferentes.
 function criarPastaDoPedidoNoOneDrive(p){
   if(!p) return;
-  const arquivos = [];
-  if(p.ordemCompraArquivo && p.ordemCompraArquivo.path){
-    arquivos.push({ path: p.ordemCompraArquivo.path,
-                    nome: 'OC ' + (p.numeroOC || p.proposta || p.id) + nomeExtensao(p.ordemCompraArquivo.nome) });
-  }
   sb.functions.invoke('enviar-foto-onedrive', {
     body: {
       pasta: { pv: p.proposta || p.id, oc: p.numeroOC || '', cliente: p.nomeCliente || '' },
-      arquivos,
+      arquivos: [],
     },
   }).then(({ data, error })=>{
     const problema = (error && (error.message || 'falha ao chamar a function')) || (data && data.error);
@@ -14777,10 +14980,28 @@ function criarPastaDoPedidoNoOneDrive(p){
     console.log('OneDrive: pasta "' + ((data && data.pasta) || '?') + '" pronta.');
   }).catch(e=> console.warn('Pasta do pedido no OneDrive não foi criada:', e));
 }
-// ".pdf" de "ordem de compra.pdf" — pra renomear o arquivo sem perder o tipo
-function nomeExtensao(nome){
-  const m = /\.[A-Za-z0-9]{1,6}$/.exec(String(nome || ''));
-  return m ? m[0].toLowerCase() : '';
+
+// Versão 8.8 — os arquivos da Galeria indo pro OneDrive.
+//
+// A Galeria já é o índice de tudo que um pedido tem: ordem de compra,
+// desenho, foto da nota, foto de item, documento sem nota. Em vez de cada
+// lugar do app aprender a mandar o seu arquivo, todos continuam só salvando
+// na Galeria (como já faziam) e é daqui que sai a cópia.
+//
+// Sem `await` de propósito: nada do que acontece aqui pode atrasar quem
+// acabou de lançar um pedido ou gerar uma nota.
+function copiarMidiasParaOneDrive(ids){
+  if(!ids || !ids.length) return Promise.resolve(null);
+  return sb.functions.invoke('enviar-foto-onedrive', { body: { midias: ids.slice(0, 40) } })
+    .then(({ data, error })=>{
+      const problema = (error && (error.message || 'falha ao chamar a function')) || (data && data.error);
+      if(problema){ console.warn('Arquivos não copiados pro OneDrive:', problema); return null; }
+      if(data && data.copiadas < data.total){
+        console.warn('OneDrive: ' + data.copiadas + ' de ' + data.total + ' arquivos copiados.', data.resultado);
+      }
+      return data;
+    })
+    .catch(e=>{ console.warn('Arquivos não copiados pro OneDrive:', e); return null; });
 }
 
 // Versão 8.6 — a segunda cópia, no OneDrive da firma.
@@ -14823,7 +15044,7 @@ async function qlFotosParaGaleriaDoPedido(item, enviadas){
     nome: 'Qualidade · ' + f.nome, arquivo_path: f.path,
     criado_por: currentUser ? currentUser.id : null,
   }));
-  const { error } = await sb.from('galeria_midias').insert(payload);
+  const { data: inseridas, error } = await sb.from('galeria_midias').insert(payload).select('id');
   if(error){
     // Versão 8.6: isto era só um aviso no console, e por isso ninguém
     // percebeu que NUNCA tinha funcionado — o RLS da galeria recusava a
@@ -14832,6 +15053,9 @@ async function qlFotosParaGaleriaDoPedido(item, enviadas){
     showToast('As fotos subiram, mas não entraram na galeria do PV. Rodou a migracao_8_6.sql?', 7000);
     return;
   }
+  // A function sabe que estas já foram pelo caminho de `qualidade_fotos` e
+  // só copia o endereço, em vez de subir o mesmo arquivo de novo.
+  copiarMidiasParaOneDrive((inseridas||[]).map(m=> m.id));
   try{ galeriaMidias = await fetchGaleria(); }catch(e){}
 }
 
