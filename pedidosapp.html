@@ -2201,6 +2201,12 @@
           <div class="label">Aguardando coleta</div>
           <div class="valor" id="painel-aguardandocoleta">0</div>
         </div>
+        <div class="painel-card" id="painel-card-prontos" onclick="irParaAba('itens-prontos')" style="cursor:pointer;">
+          <span class="icon ico" data-icone="caixa"></span>
+          <div class="label">Itens prontos / aguardando faturamento</div>
+          <div class="valor" id="painel-itens-prontos">0</div>
+          <div class="sub" id="painel-itens-prontos-sub">&nbsp;</div>
+        </div>
         <div class="painel-card" id="painel-card-ip">
           <span class="icon ico" data-icone="prancheta"></span>
           <div class="label">Instruções de processo a fazer</div>
@@ -3339,7 +3345,7 @@
    ═══════════════════════════════════════════════════════════════ */
 // Versão exibida discretamente na barra lateral (ver #brand-version) — só
 // precisa trocar aqui quando lançar uma atualização nova.
-const APP_VERSION = '8.6';
+const APP_VERSION = '8.7';
 const SUPABASE_URL = 'https://chcckzziyrvdyjyxncgv.supabase.co';
 const SUPABASE_ANON_KEY = 'sb_publishable_3DRYi8H-u1HZHpaILRTGFg_rUw4WznA';
 const ANEXOS_BUCKET = 'anexos-pedidos';
@@ -3543,7 +3549,17 @@ function tabelasQuePossoEscrever(){
                             // na galeria do PV vinculado — sem isto a trava
                             // de papel barrava a gravação e as fotos ficavam
                             // só do lado da Qualidade.
-                            'galeria_midias'];
+                            'galeria_midias',
+                            // Versão 8.7: o papel sempre foi "Qualidade —
+                            // liberação de peças E CADASTRO DE ITENS", e o
+                            // banco já deixava (discos/fundidos pedem só a
+                            // permissão `alterar_cadastro_itens`, que a conta
+                            // tem). Era esta lista que barrava: a tela do
+                            // cadastro abria, a pessoa preenchia, e o Salvar
+                            // morria num aviso de "só leitura". Também é o
+                            // que permite a foto da liberação virar a foto do
+                            // item.
+                            'discos', 'fundidos'];
   return null; // sem restrição por papel
 }
 function instalarTravaVisualizador(clienteBase){
@@ -7528,6 +7544,11 @@ async function lancarPedido(){
   // Salva a OC/o desenho recém-anexados na Galeria automaticamente — ver
   // decisão "arquivos sempre vão pra Galeria" (2026-09-25) em `salvarMidias`.
   if(pedidoCompleto) salvarMidias(pedidoCompleto.id, true);
+  // Versão 8.7 — a pasta do pedido no OneDrive nasce aqui, com a ordem de
+  // compra dentro. Quando a Qualidade liberar, as fotos caem nessa mesma
+  // pasta: o pedido inteiro fica junto, do papel do cliente até a peça
+  // embalada.
+  if(pedidoCompleto) criarPastaDoPedidoNoOneDrive(pedidoCompleto);
 
   itensFormulario = [];
   clienteSelecionadoFormulario = null;
@@ -8592,6 +8613,22 @@ async function renderPainel(){
     return (p.notas||[]).some(n => (n.coletaStatus||'aguardando') !== 'coletada');
   });
   document.getElementById('painel-aguardandocoleta').textContent = aguardandoColeta.length;
+  // Versão 8.7 — itens prontos esperando faturamento. Mesma conta da aba
+  // "Itens prontos" (`linhasItensProntos`), não uma conta paralela: dois
+  // números com o mesmo nome e valores diferentes foi o que aconteceu na 8.1
+  // com os pedidos em produção.
+  (()=>{
+    const prontos = linhasItensProntos();
+    const el = document.getElementById('painel-itens-prontos');
+    if(el) el.textContent = prontos.length;
+    const sub = document.getElementById('painel-itens-prontos-sub');
+    if(sub){
+      const daQualidade = prontos.filter(l=> l.item && liberacaoDoItem(l.item)).length;
+      sub.innerHTML = daQualidade
+        ? daQualidade + (daQualidade === 1 ? ' liberado' : ' liberados') + ' pela Qualidade'
+        : '&nbsp;';
+    }
+  })();
 
   const semNotaMes = pedidos.filter(p=> isSemNota(p) && (p.dataEntrada||'').slice(0,7)===nowMonth && !p.cancelado);
   const valorSemNotaMes = semNotaMes.reduce((s,p)=>s+pedidoValorComIPI(p),0);
@@ -9718,7 +9755,35 @@ function renderItensNota(){
 
 // Versão 4.7: "foto do item" da nota passa a aceitar vários arquivos (e
 // vídeo) de uma vez, em vez de um só — guardados em `midias` (nota_itens).
-function adicionarItemNota(){
+// Versão 8.7 — as fotos da liberação já entram anexadas no item da nota.
+//
+// A razão disto é bem concreta: o Luiz fotografa a peça ANTES de embalar
+// justamente pra ninguém ter que abrir a caixa (ou fotografar por cima da
+// etiqueta) na hora de faturar. Se a foto não chega sozinha até aqui, o
+// trabalho dele é refeito.
+//
+// Nada sobe de novo: o arquivo já está no Storage, e a nota só passa a
+// apontar para o mesmo caminho. Quem fatura pode tirar antes de salvar, se
+// aquela foto não servir.
+async function fotosDaLiberacaoDoItem(itemId){
+  if(!itemId) return [];
+  try{
+    const { data, error } = await sb.from('qualidade_fotos')
+      .select('path, nome, categoria').eq('item_id', itemId);
+    if(error) throw error;
+    return (data||[]).map(f=>({
+      path: f.path,
+      nome: 'Qualidade · ' + (f.nome || 'foto'),
+      tipo: tipoArquivoPorNome(f.path),
+    }));
+  }catch(e){
+    // Banco sem a migracao_8_7, ou conta sem alcance: a nota segue normal.
+    console.warn('Fotos da liberação indisponíveis para o item:', e.message || e);
+    return [];
+  }
+}
+
+async function adicionarItemNota(){
   const codigo = valCodigoSelecionado('d-nota-item-codigo');
   const itemId = valItemIdSelecionado('d-nota-item-codigo');
   const quantidade = val('d-nota-item-qtd');
@@ -9727,7 +9792,8 @@ function adicionarItemNota(){
   if(!valor){ showToast('Informe o valor do item.'); return; }
   const fotoInput = document.getElementById('d-nota-item-foto');
   const files = fotoInput && fotoInput.files ? Array.from(fotoInput.files) : [];
-  notaItensAtual.push({ codigo, quantidade, valor, midiasNovas: files, midiasExistentes: [], itemId: itemId || null });
+  const linha = { codigo, quantidade, valor, midiasNovas: files, midiasExistentes: [], itemId: itemId || null };
+  notaItensAtual.push(linha);
   limparCodigoSelecionado('d-nota-item-codigo');
   document.getElementById('d-nota-item-qtd').value='';
   document.getElementById('d-nota-item-valor').value='';
@@ -9737,6 +9803,20 @@ function adicionarItemNota(){
   // adicionada, pra não dar pra escolher a mesma de novo por engano dentro
   // desta mesma nota — ver comentário em `opcoesCodigoItensPedido`.
   atualizarSelectCodigoItem('d-nota-item-codigo', pedidos.find(x=>x.id===notaItensPedidoId), idsItensStaged(notaItensAtual));
+
+  // ... e, por último, as fotos que a Qualidade já tirou deste item.
+  const daQualidade = await fotosDaLiberacaoDoItem(linha.itemId);
+  if(daQualidade.length && notaItensAtual.includes(linha)){
+    const jaTem = new Set(linha.midiasExistentes.map(m=> m.path));
+    const novas = daQualidade.filter(m=> !jaTem.has(m.path));
+    if(novas.length){
+      linha.midiasExistentes = linha.midiasExistentes.concat(novas);
+      renderItensNota();
+      showToast(novas.length === 1
+        ? '1 foto da liberação da Qualidade já veio anexada neste item.'
+        : novas.length + ' fotos da liberação da Qualidade já vieram anexadas neste item.', 6000);
+    }
+  }
 }
 function removerItemNota(idx){
   notaItensAtual.splice(idx,1);
@@ -11904,7 +11984,8 @@ function linhasItensProntos(){
       linhas.push({
         pedidoId: p.id, cliente: p.nomeCliente||'', codigo: it.codigo||'', descricao: it.descricao||'',
         quantidade: it.quantidade||'-', vendedor: p.vendedor||'-', dataEntrada: p.dataEntrada||'',
-        dataEntrega: it.dataEntrega||'', dataPronto: it.dataPronto||'', pvInterno: p.proposta||''
+        dataEntrega: it.dataEntrega||'', dataPronto: it.dataPronto||'', pvInterno: p.proposta||'',
+        item: it   // Versão 8.7: o card do Painel precisa saber se veio da Qualidade
       });
     });
   });
@@ -14635,9 +14716,71 @@ async function qlEnviarFotos(i, liberacaoId, item){
     const { data: gravadas, error } = await sb.from('qualidade_fotos').insert(enviadas).select('id');
     if(error) console.error('Fotos não registradas:', error);
     await qlFotosParaGaleriaDoPedido(item, enviadas);
+    await fotoDaLiberacaoNoCadastro(item, enviadas);
     copiarFotosParaOneDrive((gravadas||[]).map(f=> f.id));
   }
   return enviadas.length;
+}
+
+// Versão 8.7 — a foto da liberação vira a foto do item no cadastro.
+//
+// Decisão do usuário: só quando aquele código AINDA NÃO TEM foto. O cadastro
+// nunca é sobrescrito — quem já tem uma foto escolhida a dedo continua com
+// ela, e quem não tem ganha uma de graça, tirada na hora de embalar.
+//
+// A ordem de preferência importa: a foto da peça usinada mostra a peça, a da
+// caixa mostra a embalagem. Entre as duas, a que serve de retrato do item é a
+// primeira.
+const QL_ORDEM_RETRATO = ['usinada', 'individual', 'palete', 'caixa', 'outra'];
+async function fotoDaLiberacaoNoCadastro(item, enviadas){
+  const codigo = String(item.itemCod || '').trim();
+  if(!codigo) return;
+  const disco = encontrarDiscoPorCodigo(codigo);
+  const registro = disco || encontrarFundidoPorCodigo(codigo);
+  if(!registro) return;                       // código ainda não cadastrado
+  if(registro.fotoPath) return;               // já tem retrato: não encosta
+  const escolhida = QL_ORDEM_RETRATO
+    .map(cat=> enviadas.find(f=> f.categoria === cat))
+    .find(Boolean);
+  if(!escolhida) return;
+  const tabela = disco ? 'discos' : 'fundidos';
+  const { error } = await sb.from(tabela).update({
+    foto_url: escolhida.path, foto_nome: escolhida.nome,
+  }).eq('id', registro.id);
+  if(error){ console.warn('Foto não foi para o cadastro do item:', error.message || error); return; }
+  registro.fotoPath = escolhida.path;
+  registro.fotoNome = escolhida.nome;
+  showToast('A foto também virou a foto do item ' + codigo + ' no cadastro.', 5000);
+}
+
+// Versão 8.7 — a pasta do pedido no OneDrive, criada assim que ele entra.
+//
+// Sem `await` de propósito, como a cópia das fotos: o pedido já está lançado
+// e nada do que acontece aqui pode atrasar ou derrubar isso. Se a pasta não
+// for criada hoje, a primeira liberação cria depois — a função usa o mesmo
+// nome nos dois caminhos.
+function criarPastaDoPedidoNoOneDrive(p){
+  if(!p) return;
+  const arquivos = [];
+  if(p.ordemCompraArquivo && p.ordemCompraArquivo.path){
+    arquivos.push({ path: p.ordemCompraArquivo.path,
+                    nome: 'OC ' + (p.numeroOC || p.proposta || p.id) + nomeExtensao(p.ordemCompraArquivo.nome) });
+  }
+  sb.functions.invoke('enviar-foto-onedrive', {
+    body: {
+      pasta: { pv: p.proposta || p.id, oc: p.numeroOC || '', cliente: p.nomeCliente || '' },
+      arquivos,
+    },
+  }).then(({ data, error })=>{
+    const problema = (error && (error.message || 'falha ao chamar a function')) || (data && data.error);
+    if(problema){ console.warn('Pasta do pedido no OneDrive não foi criada:', problema); return; }
+    console.log('OneDrive: pasta "' + ((data && data.pasta) || '?') + '" pronta.');
+  }).catch(e=> console.warn('Pasta do pedido no OneDrive não foi criada:', e));
+}
+// ".pdf" de "ordem de compra.pdf" — pra renomear o arquivo sem perder o tipo
+function nomeExtensao(nome){
+  const m = /\.[A-Za-z0-9]{1,6}$/.exec(String(nome || ''));
+  return m ? m[0].toLowerCase() : '';
 }
 
 // Versão 8.6 — a segunda cópia, no OneDrive da firma.
