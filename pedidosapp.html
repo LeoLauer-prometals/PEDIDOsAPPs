@@ -694,6 +694,25 @@
   .ql-calculado{display:flex; align-items:baseline; gap:9px; padding:10px 12px; border:1px solid var(--border); border-radius:10px; background:var(--input-bg);}
   .ql-calculado b{font-size:16px; color:var(--accent);}
   .ql-foto-rotulo{font-size:12px;}
+  /* Versão 8.6 — escolher a caixa na mão, quando o código não casa */
+  .ql-caixas{border:1px solid var(--border); border-radius:10px; padding:11px 12px; margin:8px 0 2px; background:var(--input-bg);}
+  .ql-caixas-lista{max-height:260px; overflow:auto; margin-top:8px; display:flex; flex-direction:column; gap:5px;}
+  .ql-caixa{
+    display:flex; flex-wrap:wrap; align-items:baseline; gap:4px 9px; cursor:pointer;
+    padding:8px 10px; border:1px solid var(--border); border-radius:9px; background:var(--surface);
+  }
+  .ql-caixa:hover{border-color:var(--accent);}
+  .ql-caixa.sel{border-color:var(--accent); box-shadow:inset 0 0 0 1px var(--accent);}
+  .ql-caixa strong{font-size:13px;}
+
+  /* Versão 8.6 — as fotos já escolhidas, visíveis, com × pra tirar */
+  .ql-foto-lista{display:flex; flex-wrap:wrap; gap:5px; align-items:center; font-size:11.5px; color:var(--text-muted);}
+  .ql-foto-chip{
+    display:inline-flex; align-items:center; gap:6px; max-width:100%; padding:4px 8px; border-radius:999px;
+    border:1px solid var(--border); background:var(--surface); color:var(--text); font-size:11.5px; line-height:1.2;
+    overflow:hidden; text-overflow:ellipsis; white-space:nowrap;
+  }
+  .ql-foto-chip .x{color:var(--erro); cursor:pointer; font-weight:700; font-size:13px;}
   .ql-media span, .ql-alttotal span{
     font-size:10.5px; font-weight:700; letter-spacing:.4px; text-transform:uppercase;
     color:var(--text-muted); min-width:66px;
@@ -2802,6 +2821,8 @@
             <select id="rel-f-situacao">
               <option value="">Todas</option>
               <option value="Em produção">Em produção</option>
+              <option value="Liberado parcial para faturar">Liberado parcial para faturar</option>
+              <option value="Liberado para faturar">Liberado para faturar</option>
               <option value="Pronto/aguardando faturamento">Pronto/aguardando faturamento</option>
               <option value="Aguardando coleta">Aguardando coleta</option>
               <option value="Coletado">Coletado</option>
@@ -3318,7 +3339,7 @@
    ═══════════════════════════════════════════════════════════════ */
 // Versão exibida discretamente na barra lateral (ver #brand-version) — só
 // precisa trocar aqui quando lançar uma atualização nova.
-const APP_VERSION = '8.5';
+const APP_VERSION = '8.6';
 const SUPABASE_URL = 'https://chcckzziyrvdyjyxncgv.supabase.co';
 const SUPABASE_ANON_KEY = 'sb_publishable_3DRYi8H-u1HZHpaILRTGFg_rUw4WznA';
 const ANEXOS_BUCKET = 'anexos-pedidos';
@@ -5561,6 +5582,10 @@ function mapPedidoRow(row){
       valorSemIPI: it.valor_sem_ipi, peso: it.peso, valorKgUnit: it.valor_kg_unit,
       liga: it.liga, dataEntrega: it.data_entrega,
       pronto: !!it.pronto, dataPronto: it.data_pronto,
+      // Versão 8.6 — quanto deste item a Qualidade já liberou. Mantido pelo
+      // gatilho do banco (migracao_8_6.sql), nunca escrito pela tela. Em
+      // banco sem a migração chega undefined e o app segue como antes.
+      liberadoQtd: it.liberado_qtd, liberadoEm: it.liberado_em,
       // Engenharia por item (Atualização 3.7) — parafusos migrou de "pedido"
       // pra cá; disco_* é a foto do disco cadastrado usado (ou digitado
       // manualmente) neste item específico. "Furação" foi removido (era
@@ -8624,7 +8649,7 @@ async function renderPainel(){
     wrapAtraso.innerHTML = '<div class="detail-sub" style="margin:0;">Nenhum pedido em atraso. 🎉</div>';
   } else {
     wrapAtraso.innerHTML = pedidosEmAtraso.map(p=>{
-      const itensAtrasados = (p.itens||[]).filter(it=> it.dataEntrega && it.dataEntrega < hoje && situacaoItem(p, it) === 'Em produção');
+      const itensAtrasados = (p.itens||[]).filter(it=> it.dataEntrega && it.dataEntrega < hoje && ehSituacaoProducao(situacaoItem(p, it)));
       const maisAtrasado = itensAtrasados.reduce((min,it)=> (!min || it.dataEntrega < min) ? it.dataEntrega : min, null);
       return `
       <div class="nota-item" style="cursor:pointer;" onclick="openDetail('${p.id}')">
@@ -11193,10 +11218,38 @@ function quantidadeFaturadaItem(p, it){
 // esse cruzamento é feito. "Em produção" (ainda não cobriu nenhum pacote),
 // "Aguardando coleta" (cobriu, mas o pacote ainda não foi coletado) ou
 // "Coletado".
+// Versão 8.6 — a liberação da Qualidade aparece no status do item.
+//
+// São dois estados novos, e os dois são REFINAMENTOS de estados que já
+// existiam, não estados soltos:
+//   "Liberado para faturar"          é um "Pronto/aguardando faturamento"
+//                                    que veio da Qualidade;
+//   "Liberado parcial para faturar"  é um "Em produção" com parte da
+//                                    quantidade já liberada.
+// Por isso tudo que o app perguntava com `=== 'Em produção'` ou
+// `=== 'Pronto/aguardando faturamento'` passou a perguntar pelas duas
+// funções abaixo. Quem mexer nisso depois: acrescente o estado novo nelas,
+// não espalhe comparação de texto pelo código.
+const SIT_PRODUCAO = ['Em produção', 'Liberado parcial para faturar'];
+const SIT_PRONTO   = ['Pronto/aguardando faturamento', 'Liberado para faturar'];
+function ehSituacaoProducao(sit){ return SIT_PRODUCAO.includes(sit); }
+function ehSituacaoPronto(sit){ return SIT_PRONTO.includes(sit); }
+// Quanto do item já foi liberado, e se isso cobre a quantidade toda.
+function liberacaoDoItem(it){
+  const lib = parseFloat(String(it && it.liberadoQtd != null ? it.liberadoQtd : '').toString().replace(',','.'));
+  if(!Number.isFinite(lib) || lib <= 0) return null;
+  const total = numQtd(it.quantidade);
+  const cobreTudo = Number.isFinite(total) && total > 0 ? lib >= total - 0.0001 : false;
+  return { qtd: lib, total: Number.isFinite(total) ? total : null, cobreTudo };
+}
 function situacaoItem(p, it){
   if(p.cancelado) return 'Cancelado';
   const pacote = pacoteQueCobreItem(p, it);
-  if(!pacote) return it.pronto ? 'Pronto/aguardando faturamento' : 'Em produção';
+  if(!pacote){
+    const lib = liberacaoDoItem(it);
+    if(lib) return lib.cobreTudo ? 'Liberado para faturar' : 'Liberado parcial para faturar';
+    return it.pronto ? 'Pronto/aguardando faturamento' : 'Em produção';
+  }
   // Versão 2026-10-29 (correção): pra "Sem NF", a coleta antes sempre olhava
   // só p.coletaStatus (o pedido inteiro), ignorando QUAL documento (`pacote`)
   // cobriu este item — por isso um item coberto pelo documento ainda não
@@ -11213,14 +11266,16 @@ function situacaoItem(p, it){
 // numa nota/documento — pra não confundir os relatórios de "Saídas" (que só
 // devem contar o que já saiu de fato).
 function situacaoAindaNaoFaturado(sit){
-  return sit === 'Em produção' || sit === 'Pronto/aguardando faturamento';
+  return ehSituacaoProducao(sit) || ehSituacaoPronto(sit);
 }
 // `qtdFaturada`/`qtdTotal` são opcionais — quando passados e a quantidade
 // faturada for MENOR que a quantidade total do item (faturamento parcial de
 // um item só, ver `quantidadeFaturadaItem` acima), mostra "X/Y" do lado do
 // chip, pra não parecer que a quantidade inteira já foi coletada/faturada.
 function situacaoChip(sit, qtdFaturada, qtdTotal){
-  const cls = {'Em produção':'producao','Pronto/aguardando faturamento':'parcial','Aguardando coleta':'pendente','Coletado':'total','Cancelado':'cancelado'}[sit] || 'pendente';
+  const cls = {'Em produção':'producao','Pronto/aguardando faturamento':'parcial',
+               'Liberado parcial para faturar':'producao','Liberado para faturar':'parcial',
+               'Aguardando coleta':'pendente','Coletado':'total','Cancelado':'cancelado'}[sit] || 'pendente';
   const mostraParcial = (sit==='Aguardando coleta' || sit==='Coletado') && qtdTotal!=null && qtdFaturada!=null && qtdFaturada < qtdTotal - 0.0001;
   const parcialHtml = mostraParcial
     ? ` <span class="qtd-parcial" title="Quantidade já faturada deste item — as outras ${(qtdTotal-qtdFaturada)} unidade(s) ainda não entraram em nenhuma nota/documento">${qtdFaturada}/${qtdTotal}</span>`
@@ -11544,7 +11599,7 @@ const RELATORIOS = {
   'emissao-nota-fiscal': {
     nome: 'Emissão de Nota Fiscal',
     descricao: 'Itens já prontos ou aguardando coleta — ainda sem nota/documento cobrindo 100% da quantidade — pra apoiar quem emite a nota fiscal.',
-    filtroExtra: l=> l.situacao==='Pronto/aguardando faturamento' || l.situacao==='Aguardando coleta',
+    filtroExtra: l=> ehSituacaoPronto(l.situacao) || l.situacao==='Aguardando coleta',
     groupBy: l=>l.cliente,
     ordenar: (a,b)=> a.cliente.localeCompare(b.cliente) || (a.dataEntrada||'').localeCompare(b.dataEntrada||''),
     colunas: [
@@ -11845,7 +11900,7 @@ function linhasItensProntos(){
   pedidos.forEach(p=>{
     if(p.cancelado) return;
     (p.itens||[]).forEach(it=>{
-      if(situacaoItem(p, it) !== 'Pronto/aguardando faturamento') return;
+      if(!ehSituacaoPronto(situacaoItem(p, it))) return;
       linhas.push({
         pedidoId: p.id, cliente: p.nomeCliente||'', codigo: it.codigo||'', descricao: it.descricao||'',
         quantidade: it.quantidade||'-', vendedor: p.vendedor||'-', dataEntrada: p.dataEntrada||'',
@@ -13470,7 +13525,7 @@ function pedidosEmAtrasoLista(){
     if(p.cancelado || p.finalizado) return false;
     const faturadoTotal = isSemNota(p) ? computeSemNotaStatus(p)==='total' : computeNotaStatus(p)==='total';
     if(faturadoTotal) return false;
-    return (p.itens||[]).some(it=> it.dataEntrega && it.dataEntrega < hoje && situacaoItem(p, it) === 'Em produção');
+    return (p.itens||[]).some(it=> it.dataEntrega && it.dataEntrega < hoje && ehSituacaoProducao(situacaoItem(p, it)));
   });
 }
 function pedidosEmProducaoLista(){
@@ -13553,6 +13608,28 @@ function qlCodigosDaEmbalagem(e){
   return String((e && e.codigo) || '').split(QL_SEPARADORES).map(x=> normCodigo(x)).filter(Boolean);
 }
 function qlSemVariacao(c){ return String(c||'').replace(/-+\d+$/, ''); }
+// A caixa DESTE item: a escolhida à mão, se houver, senão a que o código
+// acha sozinho. Tudo que mostra ou soma peso passa por aqui — assim a
+// escolha manual vale em todo lugar de uma vez.
+function embalagemDoItem(it){
+  if(it && it.embalagemId){
+    const m = qEmbalagens.find(e=> String(e.id) === String(it.embalagemId));
+    if(m) return m;
+  }
+  return embalagemDoCodigo(it && it.itemCod);
+}
+// Caixas parecidas com o código, da mais parecida pra menos. Serve pro
+// escolhedor já abrir com o provável em cima: foi assim que o 26TF12010-2
+// apareceu — o cadastro tinha o código escrito de outro jeito, e sem ver a
+// lista não havia como adivinhar qual era.
+function embalagensParecidas(codigo){
+  const c = normCodigo(codigo);
+  const prefixo = (a, b)=>{ let n = 0; while(n < a.length && n < b.length && a[n] === b[n]) n++; return n; };
+  return qEmbalagens.map(e=>{
+    const pontos = Math.max(0, ...qlCodigosDaEmbalagem(e).map(x=> prefixo(c, x)), 0);
+    return { e, pontos };
+  }).sort((a,b)=> b.pontos - a.pontos || String(a.e.codigo||'').localeCompare(String(b.e.codigo||'')));
+}
 function embalagemDoCodigo(codigo){
   const c = normCodigo(codigo);
   if(!c) return null;
@@ -13561,8 +13638,20 @@ function embalagemDoCodigo(codigo){
   if(porIgual) return porIgual;
   const porBase = qEmbalagens.find(e=> qlCodigosDaEmbalagem(e).some(x=> qlSemVariacao(x) === base));
   if(porBase) return porBase;
+  // 3ª passada, a mais larga: um código é começo do outro. Só vale quando o
+  // pedaço que sobra começa com um separador — senão "10345" casaria com a
+  // caixa cadastrada em "1034", que é outra caixa.
+  const comecoLimpo = (maior, menor)=>
+    menor.length >= 4 && maior.length > menor.length &&
+    maior.startsWith(menor) && /^[^A-Z0-9]/.test(maior.slice(menor.length));
   return qEmbalagens.find(e=> qlCodigosDaEmbalagem(e).some(x=>
-    x.length >= 4 && base.length >= 4 && (base.startsWith(x) || x.startsWith(base)))) || null;
+    comecoLimpo(base, x) || comecoLimpo(x, base))) || null;
+}
+// A medida da caixa, do jeito que está no cadastro: "86 × 86 × 34 cm".
+function medidaDaEmbalagem(emb){
+  if(!emb) return '';
+  const n = [emb.comp, emb.larg, emb.alt].map(x=> String(x==null?'':x).trim()).filter(Boolean);
+  return n.length === 3 ? n.join(' × ') + ' cm' : '';
 }
 // Peso da caixa como número. O cadastro é campo de texto livre, então chega
 // "13", "13,5", "13.5", "1.234,50" e às vezes "13 kg".
@@ -13579,13 +13668,13 @@ function pesoEmbalagemNum(emb){
 // lê. Null quando não há cadastro: aí a tela dele mantém o comportamento
 // antigo em vez de receber um zero que parece medido.
 function pesoDaEmbalagemTexto(it){
-  const p = pesoEmbalagemNum(embalagemDoCodigo(it.itemCod));
+  const p = pesoEmbalagemNum(embalagemDoItem(it));
   return Number.isFinite(p) ? numBR(p, 3) : null;
 }
 function pesoBrutoSugerido(it){
   const liq = parseFloat(String(it.pesoLiq||'').replace(',','.'));
   if(!Number.isFinite(liq)) return null;
-  const emb = embalagemDoCodigo(it.itemCod);
+  const emb = embalagemDoItem(it);
   const pe = pesoEmbalagemNum(emb);
   if(!Number.isFinite(pe)) return null;
   return { total: liq + pe, embalagem: pe, emb };
@@ -13841,7 +13930,7 @@ function qlItemVazio(tipo){
     id: null, tipo: tipo || 'pecas',
     pv:'', op:'', itemCod:'', cliente:'', descricao:'',
     qtd:'', pesoUnit:'', pesoLiq:'', pesoBruto:'', volume:'', qtdJogos:'',
-    pedidoId:null, itemId:null, semPedidoMotivo:'',
+    pedidoId:null, itemId:null, semPedidoMotivo:'', embalagemId:null,
     medicoes: medicoesVazias(tipo || 'pecas'),
     conferencias: { oleo:false, embalar:false, expedicao:false },
     aprovado: null, espacador: null, obs:'',
@@ -13901,7 +13990,7 @@ function linhaParaItem(l){
     id: l.id, tipo: l.tipo || 'pecas',
     pv: l.pv||'', op: l.op||'', itemCod: l.item_cod||'', cliente: l.cliente||'', descricao: l.descricao||'',
     qtd: l.qtd||'', pesoUnit: l.peso_unit||'', pesoLiq: l.peso_liq||'', pesoBruto: l.peso_bruto||'',
-    volume: l.volume||'', qtdJogos: l.qtd_jogos||'',
+    volume: l.volume||'', qtdJogos: l.qtd_jogos||'', embalagemId: l.embalagem_id || null,
     pedidoId: l.pedido_id||null, itemId: l.item_id||null, semPedidoMotivo: l.sem_pedido_motivo||'',
     medicoes: l.medicoes || medicoesVazias(l.tipo||'pecas'),
     conferencias: l.conferencias || { oleo:false, embalar:false, expedicao:false },
@@ -13998,15 +14087,26 @@ function qlItemHtml(it, i){
 
     <div class="grid2" style="margin-top:8px;">
       <div class="field"><label>${disco ? 'Quantidade' : 'Quantidade de peças'}</label><input id="ql-qtd-${i}" value="${escHtml(it.qtd)}" oninput="qlCampo(${i},'qtd',this.value)"></div>
-      <div class="field"><label>Peso unitário</label><input id="ql-pu-${i}" value="${escHtml(it.pesoUnit)}" oninput="qlCampo(${i},'pesoUnit',this.value); qlPesoTotal(${i})"></div>
+      ${disco ? '' : `<div class="field"><label>Peso unitário</label><input id="ql-pu-${i}" value="${escHtml(it.pesoUnit)}" oninput="qlCampo(${i},'pesoUnit',this.value); qlPesoTotal(${i})"></div>`}
       <div class="field"><label>Peso líquido</label><input id="ql-pl-${i}" value="${escHtml(it.pesoLiq)}" oninput="qlCampo(${i},'pesoLiq',this.value); qlAtualizarPesoBruto(${i})"></div>
       <div class="field"><label>Peso bruto</label><input id="ql-pb-${i}" value="${escHtml(it.pesoBruto)}" oninput="qlCampo(${i},'pesoBruto',this.value)">
         <div class="detail-sub" id="ql-pbdica-${i}" style="margin:4px 0 0;">${textoPesoBruto(it)}</div></div>
       <div class="field"><label>Qtd. embalagem</label><input id="ql-emb-${i}" value="${escHtml(it.volume)}" placeholder="ex: 1 pallet, 1 caixa" oninput="qlCampo(${i},'volume',this.value)"></div>
-
-
     </div>
-    <div class="detail-sub" id="ql-pesototal-${i}" style="margin:4px 0 0;">${textoPesoTotal(it)}</div>
+    ${qlEmbalagemAberta === i ? `
+      <div class="ql-caixas" id="ql-caixas-${i}">
+        <div class="ql-secao" style="margin-top:0;">Qual é a caixa?</div>
+        <div class="detail-sub" style="margin:-4px 0 8px;">As parecidas com <strong>${escHtml(it.itemCod || 'este item')}</strong> vêm primeiro. Toque pra escolher.</div>
+        <input placeholder="Buscar código, polegada ou medida" value="${escHtml(qlEmbalagemBusca)}" oninput="qlFiltrarEmbalagens(${i}, this.value)">
+        <div class="ql-caixas-lista" id="ql-caixas-lista-${i}">${qlListaEmbalagensHtml(i)}</div>
+        ${it.embalagemId && String(it.itemCod||'').trim() ? `
+          <div class="detail-sub" style="margin:8px 0 0;">
+            <span class="x" style="color:var(--accent);" onclick="qlGravarCodigoNaEmbalagem(${i})">Gravar ${escHtml(it.itemCod)} no cadastro desta caixa</span>
+            — aí ela passa a vir sozinha, pra você e pra todo mundo.
+          </div>` : ''}
+        <div class="detail-sub" style="margin:8px 0 0;"><span class="x" onclick="qlAbrirEmbalagens(${i})">fechar</span></div>
+      </div>` : ''}
+    <div class="detail-sub" id="ql-pesototal-${i}" style="margin:4px 0 0;">${disco ? '' : textoPesoTotal(it)}</div>
 
     <div id="ql-medidas-${i}">${disco ? qlMedidasDiscoHtml(it, i) : qlMedidasPecaHtml(it, i)}</div>
 
@@ -14021,13 +14121,13 @@ function qlItemHtml(it, i){
         <label class="ql-foto">
           <span>${escHtml(c.rotulo)}</span>
           <input type="file" accept="image/*" capture="environment" multiple onchange="qlFotoEscolhida(${i},'${c.id}',this)">
-          <span class="detail-sub" id="ql-foto-${i}-${c.id}" style="margin:0;"></span>
+          <span class="ql-foto-lista" id="ql-foto-${i}-${c.id}">${qlListaFotosHtml(i, c.id)}</span>
         </label>`).join('')}
       ${(it.extras||[]).map((ex, k)=>`
         <label class="ql-foto">
           <input class="ql-foto-rotulo" placeholder="Do que é esta foto?" value="${escHtml(ex.rotulo||'')}" oninput="qlExtraRotulo(${i},${k},this.value)">
           <input type="file" accept="image/*" capture="environment" multiple onchange="qlFotoEscolhida(${i},'extra${k}',this)">
-          <span class="detail-sub" id="ql-foto-${i}-extra${k}" style="margin:0;"></span>
+          <span class="ql-foto-lista" id="ql-foto-${i}-extra${k}">${qlListaFotosHtml(i, 'extra' + k)}</span>
           <span class="x" style="color:var(--erro); cursor:pointer; font-size:12px;" onclick="qlRemoverExtra(${i},${k})">remover</span>
         </label>`).join('')}
     </div>
@@ -14211,18 +14311,115 @@ function textoPesoBruto(it){
     // Três motivos diferentes para a conta não sair, e o Luiz precisa saber
     // qual é — senão fica achando que o cadastro está errado quando o que
     // falta é o peso líquido.
-    const emb = embalagemDoCodigo(it.itemCod);
+    const emb = embalagemDoItem(it);
+    const i = qlEdicao ? qlEdicao.itens.indexOf(it) : 0;
+    const escolher = ' · <span class="x" style="color:var(--accent);" onclick="qlAbrirEmbalagens(' + i + ')">escolher a caixa</span>';
     if(!String(it.itemCod||'').trim()) return '';
-    if(!emb) return 'Embalagem deste código não está cadastrada — digite o peso bruto.';
+    if(!qEmbalagens.length) return 'O cadastro de embalagens não carregou — digite o peso bruto, ou puxe a tela pra baixo pra recarregar.';
+    if(!emb) return 'Nenhuma caixa cadastrada casou com este código — digite o peso bruto' + escolher + '.';
     if(!Number.isFinite(pesoEmbalagemNum(emb)))
-      return 'A embalagem ' + escHtml(emb.codigo || '') + ' está cadastrada sem peso — digite o peso bruto ou complete o cadastro.';
+      return 'A embalagem ' + escHtml(emb.codigo || '') + ' está cadastrada sem peso — digite o peso bruto ou complete o cadastro' + escolher + '.';
     return 'Preencha o peso líquido para somar a embalagem.';
   }
   const jaIgual = parseFloat(String(it.pesoBruto||'').replace(',','.')) === Math.round(s.total*1000)/1000;
+  // Versão 8.6 — a medida da caixa entra junto com o peso: é a informação que
+  // o Luiz precisa pra conferir se está embalando na caixa certa, e estava
+  // cadastrada sem aparecer em lugar nenhum.
+  const medida = medidaDaEmbalagem(s.emb);
   return 'Líquido + embalagem (' + numBR(s.embalagem, 3) + ' kg' + (s.emb && s.emb.codigo ? ', ' + escHtml(s.emb.codigo) : '') + ') = <b>' +
          numBR(s.total, 3) + ' kg</b>' +
-         (jaIgual ? '' : ' · <span class="x" style="color:var(--accent);" onclick="qlUsarPesoBruto(' + (qlEdicao ? qlEdicao.itens.indexOf(it) : 0) + ')">usar</span>');
+         (medida ? ' · caixa <b>' + escHtml(medida) + '</b>' + (s.emb && s.emb.pol ? ' (' + escHtml(String(s.emb.pol)) + ')' : '') : '') +
+         (jaIgual ? '' : ' · <span class="x" style="color:var(--accent);" onclick="qlUsarPesoBruto(' + (qlEdicao ? qlEdicao.itens.indexOf(it) : 0) + ')">usar</span>') +
+         (it.embalagemId ? ' · <span class="detail-sub" style="margin:0;">escolhida à mão</span>' : '') +
+         ' · <span class="x" style="color:var(--text-muted);" onclick="qlAbrirEmbalagens(' + (qlEdicao ? qlEdicao.itens.indexOf(it) : 0) + ')">trocar</span>';
 }
+// ---------------------------------------------------------------------------
+// Escolher a caixa na mão (Versão 8.6)
+//
+// A busca pelo código acerta na grande maioria, mas o cadastro de caixas é
+// texto livre e às vezes escreve o código de um jeito que não casa — foi o
+// que aconteceu com o 26TF12010-2. Em vez de ir afrouxando a regra (que é
+// como se começa a puxar a caixa errada), a tela passa a mostrar a lista e
+// deixar o Luiz apontar qual é.
+//
+// E, ao apontar, ele pode mandar gravar o código no cadastro daquela caixa:
+// da próxima vez casa sozinho, pra ele e pra todo mundo. O cadastro melhora
+// com o uso em vez de acumular exceção escondida no código.
+let qlEmbalagemAberta = null;      // índice do item com o escolhedor aberto
+let qlEmbalagemBusca = '';
+
+function qlAbrirEmbalagens(i){
+  qlEmbalagemAberta = (qlEmbalagemAberta === i) ? null : i;
+  qlEmbalagemBusca = '';
+  renderFormLiberacao();
+  if(qlEmbalagemAberta === i){
+    const el = document.getElementById('ql-caixas-' + i);
+    if(el) el.scrollIntoView({ block:'nearest', behavior:'smooth' });
+  }
+}
+function qlFiltrarEmbalagens(i, texto){
+  qlEmbalagemBusca = texto || '';
+  const el = document.getElementById('ql-caixas-lista-' + i);
+  if(el) el.innerHTML = qlListaEmbalagensHtml(i);
+}
+function qlListaEmbalagensHtml(i){
+  const it = qlEdicao.itens[i];
+  const t = normCodigo(qlEmbalagemBusca);
+  let lista = embalagensParecidas(it.itemCod);
+  if(t) lista = lista.filter(({e})=>
+    normCodigo(e.codigo).includes(t) || normCodigo(e.pol).includes(t) ||
+    normCodigo(medidaDaEmbalagem(e)).includes(t));
+  if(!lista.length) return '<div class="detail-sub" style="margin:0;">Nenhuma caixa com esse texto.</div>';
+  return lista.slice(0, 40).map(({e, pontos})=>{
+    const medida = medidaDaEmbalagem(e);
+    const peso = pesoEmbalagemNum(e);
+    const escolhida = String(it.embalagemId||'') === String(e.id);
+    return `
+    <div class="ql-caixa${escolhida ? ' sel' : ''}" onclick="qlUsarEmbalagem(${i}, '${jsAttr(e.id)}')">
+      <strong>${escHtml(e.codigo || '(sem código)')}</strong>
+      <span class="detail-sub" style="margin:0;">${[
+        e.pol ? escHtml(String(e.pol)) : '',
+        medida ? escHtml(medida) : '',
+        Number.isFinite(peso) ? numBR(peso, 3) + ' kg' : '<em>sem peso</em>',
+      ].filter(Boolean).join(' · ')}</span>
+      ${pontos >= 4 && !escolhida ? '<span class="chip item">parecida</span>' : ''}
+      ${escolhida ? '<span class="chip item">escolhida</span>' : ''}
+    </div>`;
+  }).join('');
+}
+function qlUsarEmbalagem(i, embId){
+  const it = qlEdicao.itens[i];
+  it.embalagemId = (String(it.embalagemId||'') === String(embId)) ? null : embId;
+  renderFormLiberacao();
+  const emb = embalagemDoItem(it);
+  showToast(it.embalagemId
+    ? 'Caixa ' + ((emb && emb.codigo) || '') + ' escolhida para esta liberação.'
+    : 'Voltou a valer a caixa que o código acha sozinho.');
+}
+// Grava o código do item no cadastro daquela caixa — é o que faz a busca
+// passar a acertar sozinha da próxima vez.
+async function qlGravarCodigoNaEmbalagem(i){
+  const it = qlEdicao.itens[i];
+  const emb = embalagemDoItem(it);
+  const cod = String(it.itemCod||'').trim();
+  if(!emb || !cod) return;
+  if(qlCodigosDaEmbalagem(emb).includes(normCodigo(cod))){
+    showToast('Esse código já está no cadastro desta caixa.');
+    return;
+  }
+  const novo = [String(emb.codigo||'').trim(), cod].filter(Boolean).join(' / ');
+  const { error } = await sb.from('qualidade_embalagens').update({ codigo: novo }).eq('id', emb.id);
+  if(error){ mostrarErroSupabase('Não consegui gravar o código no cadastro da caixa', error); return; }
+  emb.codigo = novo;
+  if(qEspelho.embalagens && qEspelho.embalagens.has(emb.id)){
+    qEspelho.embalagens.get(emb.id).codigo = novo;
+    if(typeof qAvisar === 'function') qAvisar('embalagens');
+  }
+  it.embalagemId = null;            // agora o código acha sozinho
+  renderFormLiberacao();
+  showToast(cod + ' entrou no cadastro da caixa ' + novo + '. Da próxima vez ela vem sozinha.', 6000);
+}
+
 function qlAtualizarPesoBruto(i){
   const el = document.getElementById('ql-pbdica-' + i);
   if(el) el.innerHTML = textoPesoBruto(qlEdicao.itens[i]);
@@ -14297,18 +14494,27 @@ function qlBuscarPedido(i){
     const bateCabecalho = (pv && pv === semZeros) || (oc && oc.includes(t)) || normCodigo(p.id).includes(t);
     (p.itens||[]).forEach(it=>{
       const bateItem = normCodigo(it.codigo).includes(t);
-      if(bateCabecalho || bateItem) achados.push({ p, it });
+      if(!(bateCabecalho || bateItem)) return;
+      // Versão 8.6 — só o que ainda está em produção. Item já pronto, já
+      // liberado por inteiro, faturado ou coletado não tem o que liberar, e
+      // aparecer na lista só servia pra alguém clicar no errado.
+      const sit = situacaoItem(p, it);
+      if(!ehSituacaoProducao(sit)) return;
+      achados.push({ p, it, sit });
     });
   });
   if(!achados.length){
-    el.innerHTML = '<div class="detail-sub" style="margin:6px 0 0;">Nada encontrado. Pode preencher à mão e dizer o motivo abaixo.</div>';
+    el.innerHTML = '<div class="detail-sub" style="margin:6px 0 0;">Nada em produção com esse número. Item já pronto, liberado ou faturado não aparece aqui — se for o caso, preencha à mão e diga o motivo abaixo.</div>';
     return;
   }
-  el.innerHTML = achados.slice(0,12).map((a,k)=>`
+  el.innerHTML = achados.slice(0,12).map((a,k)=>{
+    const lib = liberacaoDoItem(a.it);
+    return `
     <div class="ql-achado" onclick="qlUsarPedido(${i}, '${jsAttr(a.p.id)}', '${jsAttr(a.it.dbId)}')">
       <strong>${escHtml(a.it.codigo||'-')}</strong>
-      <span class="detail-sub" style="margin:0;">${escHtml(a.p.nomeCliente||'-')} · PV ${escHtml(a.p.proposta||a.p.id)} · qtd ${escHtml(a.it.quantidade||'-')}</span>
-    </div>`).join('');
+      <span class="detail-sub" style="margin:0;">${escHtml(a.p.nomeCliente||'-')} · PV ${escHtml(a.p.proposta||a.p.id)} · qtd ${escHtml(a.it.quantidade||'-')}${
+        lib ? ' · <strong>já liberados ' + escHtml(numBR(lib.qtd, 2)) + '</strong>' : ''}</span>
+    </div>`;}).join('');
 }
 function qlUsarPedido(i, pedidoId, itemDbId){
   const p = pedidos.find(x=> x.id === pedidoId);
@@ -14332,6 +14538,20 @@ function qlUsarPedido(i, pedidoId, itemDbId){
 // ---------------------------------------------------------------------------
 // Fotos
 // ---------------------------------------------------------------------------
+// Versão 8.6 — "adicionar outra foto" apagava as anteriores. Eram dois
+// problemas no mesmo lugar:
+//
+//   1. O contador "N arquivo(s) escolhido(s)" era escrito direto no DOM e
+//      nascia vazio a cada desenho da tela. Acrescentar uma foto redesenha o
+//      formulário, então TODOS os contadores sumiam de uma vez — as fotos
+//      continuavam na memória, mas a tela dizia que não.
+//   2. Escolher arquivo de novo no mesmo campo TROCAVA a lista em vez de
+//      acrescentar, porque o <input type=file> só guarda a última escolha.
+//      No celular, onde cada foto é uma visita à câmera, isso apagava a
+//      anterior de verdade.
+//
+// Agora a lista das fotos escolhidas é desenhada a partir de `qlArquivos`,
+// com o nome de cada uma e um × pra tirar, e escolher de novo ACRESCENTA.
 function qlAdicionarExtra(i){
   const it = qlEdicao.itens[i];
   it.extras = it.extras || [];
@@ -14341,14 +14561,47 @@ function qlAdicionarExtra(i){
 function qlExtraRotulo(i, k, v){ qlEdicao.itens[i].extras[k].rotulo = v; }
 function qlRemoverExtra(i, k){
   qlEdicao.itens[i].extras.splice(k,1);
-  delete qlArquivos[i + ':extra' + k];
+  // Os arquivos das fotos extras são guardados por posição ("2:extra3"), e
+  // tirar uma do meio empurra as de baixo pra cima. Sem reorganizar a
+  // memória, a foto da extra 4 passava a aparecer como da extra 3.
+  const restantes = [];
+  for(let k2 = 0; k2 <= (qlEdicao.itens[i].extras.length); k2++){
+    if(k2 === k) continue;
+    restantes.push(qlArquivos[i + ':extra' + k2] || null);
+    delete qlArquivos[i + ':extra' + k2];
+  }
+  restantes.forEach((arqs, novo)=>{ if(arqs && arqs.length) qlArquivos[i + ':extra' + novo] = arqs; });
   renderFormLiberacao();
 }
 function qlFotoEscolhida(i, categoria, input){
   const chave = i + ':' + categoria;
-  qlArquivos[chave] = Array.from(input.files || []);
+  const novos = Array.from(input.files || []);
+  if(!novos.length) return;
+  const jaTem = qlArquivos[chave] || [];
+  // mesma foto escolhida duas vezes não entra duas vezes
+  const chaveDoArquivo = (f)=> f.name + '|' + f.size + '|' + (f.lastModified || '');
+  const vistos = new Set(jaTem.map(chaveDoArquivo));
+  qlArquivos[chave] = jaTem.concat(novos.filter(f=> !vistos.has(chaveDoArquivo(f))));
+  input.value = '';                      // libera o campo pra escolher mais
+  qlDesenharFotos(i, categoria);
+}
+function qlRemoverFoto(i, categoria, k){
+  const chave = i + ':' + categoria;
+  if(!qlArquivos[chave]) return;
+  qlArquivos[chave].splice(k, 1);
+  if(!qlArquivos[chave].length) delete qlArquivos[chave];
+  qlDesenharFotos(i, categoria);
+}
+function qlListaFotosHtml(i, categoria){
+  const arqs = qlArquivos[i + ':' + categoria] || [];
+  if(!arqs.length) return '';
+  return arqs.map((f, k)=>
+    `<span class="ql-foto-chip">${escHtml(f.name)} <span class="x" title="Tirar esta foto" onclick="event.preventDefault(); event.stopPropagation(); qlRemoverFoto(${i},'${categoria}',${k})">×</span></span>`
+  ).join('') + `<span class="detail-sub" style="margin:0;">${arqs.length} ${arqs.length===1?'foto escolhida':'fotos escolhidas'}</span>`;
+}
+function qlDesenharFotos(i, categoria){
   const el = document.getElementById('ql-foto-' + i + '-' + categoria);
-  if(el) el.textContent = qlArquivos[chave].length ? qlArquivos[chave].length + ' arquivo(s) escolhido(s)' : '';
+  if(el) el.innerHTML = qlListaFotosHtml(i, categoria);
 }
 async function qlEnviarFotos(i, liberacaoId, item){
   const enviadas = [];
@@ -14379,11 +14632,35 @@ async function qlEnviarFotos(i, liberacaoId, item){
     }
   }
   if(enviadas.length){
-    const { error } = await sb.from('qualidade_fotos').insert(enviadas);
+    const { data: gravadas, error } = await sb.from('qualidade_fotos').insert(enviadas).select('id');
     if(error) console.error('Fotos não registradas:', error);
     await qlFotosParaGaleriaDoPedido(item, enviadas);
+    copiarFotosParaOneDrive((gravadas||[]).map(f=> f.id));
   }
   return enviadas.length;
+}
+
+// Versão 8.6 — a segunda cópia, no OneDrive da firma.
+//
+// Não se espera por ela de propósito (sem `await` em quem chama): a foto já
+// está no Supabase, a liberação já está gravada, e o Luiz está no chão de
+// fábrica com o celular na mão. Se a cópia falhar, fica registrado em
+// `qualidade_fotos.onedrive_erro` e dá pra repetir depois — nada do que ele
+// fez se perde por causa disso.
+//
+// Enquanto a Edge Function `enviar-foto-onedrive` não estiver publicada,
+// isto não faz nada além de uma linha no console.
+function copiarFotosParaOneDrive(ids){
+  if(!ids || !ids.length) return;
+  sb.functions.invoke('enviar-foto-onedrive', { body: { fotos: ids } })
+    .then(({ data, error })=>{
+      if(error){ console.warn('Cópia no OneDrive não saiu:', error.message || error); return; }
+      if(data && data.error){ console.warn('Cópia no OneDrive não saiu:', data.error); return; }
+      if(data && data.copiadas < data.total){
+        console.warn('OneDrive: ' + data.copiadas + ' de ' + data.total + ' fotos copiadas.', data.resultado);
+      }
+    })
+    .catch(e=> console.warn('Cópia no OneDrive não saiu:', e));
 }
 
 // Versão 8.3 (pedido do usuário): as fotos da liberação aparecem também na
@@ -14404,8 +14681,15 @@ async function qlFotosParaGaleriaDoPedido(item, enviadas){
     criado_por: currentUser ? currentUser.id : null,
   }));
   const { error } = await sb.from('galeria_midias').insert(payload);
-  if(error) console.warn('Fotos não foram para a galeria do pedido:', error.message || error);
-  else { try{ galeriaMidias = await fetchGaleria(); }catch(e){} }
+  if(error){
+    // Versão 8.6: isto era só um aviso no console, e por isso ninguém
+    // percebeu que NUNCA tinha funcionado — o RLS da galeria recusava a
+    // conta de Qualidade em silêncio (ver migracao_8_6.sql, item 7).
+    console.warn('Fotos não foram para a galeria do pedido:', error.message || error);
+    showToast('As fotos subiram, mas não entraram na galeria do PV. Rodou a migracao_8_6.sql?', 7000);
+    return;
+  }
+  try{ galeriaMidias = await fetchGaleria(); }catch(e){}
 }
 
 // ---------------------------------------------------------------------------
@@ -14480,6 +14764,7 @@ function itemParaLinha(item, i, grupoId, certificadoId, status){
     // padrão no pallet) e mostra um número diferente do que o Luiz liberou.
     // Gravando aqui o peso da embalagem que foi usado na conta, as duas
     // telas chegam ao mesmo valor a partir do mesmo cadastro.
+    embalagem_id: item.embalagemId || null,
     caixa: item.tipo === 'discos' ? (item.volume || null) : null,
     caixa_peso: item.tipo === 'discos' ? pesoDaEmbalagemTexto(item) : null,
     pallet_peso: item.tipo === 'discos' ? null : pesoDaEmbalagemTexto(item),
@@ -14687,10 +14972,17 @@ function qleItemHtml(it, i, total){
     qleLinha('OP', it.op) +
     qleLinha('PV', it.pv) +
     qleFaixa('PESO (KG)') +
-    qleLinha('Peso unitário', it.pesoUnit) +
-    qleLinha('Peso total das peças', total_kg) +
+    (disco ? '' : qleLinha('Peso unitário', it.pesoUnit)) +
+    (disco ? '' : qleLinha('Peso total das peças', total_kg)) +
     qleLinha('Peso líquido', it.pesoLiq) +
-    qleLinha('Peso bruto', it.pesoBruto) +
+    // Versão 8.6 — os dois sumiam do e-mail quando o Luiz não apertava
+    // "usar": `qleLinha` esconde a linha vazia. Agora o peso bruto cai na
+    // conta (líquido + embalagem cadastrada) quando não foi digitado, e o
+    // peso da embalagem passa a ter linha própria — era o que faltava pra
+    // quem recebe conferir o volume sem abrir o sistema.
+    qleLinha('Peso bruto', it.pesoBruto || qlePesoBrutoCalculado(it)) +
+    qleLinha('Peso da embalagem', qlePesoEmbalagem(it)) +
+    qleLinha('Medida da embalagem', medidaDaEmbalagem(embalagemDoItem(it))) +
     qleLinha('Qtd. embalagem', it.volume) +
     (disco ? qleLinha('Qtd. jogos', it.qtdJogos) : '') +
     (disco ? qleMedidasDisco(it.medicoes) : qleMedidasPeca(it.medicoes)) +
@@ -14700,7 +14992,25 @@ function qleItemHtml(it, i, total){
     (String(it.obs||'').trim() ? qleFaixa('OBSERVAÇÕES') + '<tr><td colspan="2" style="' + QLE.valor + '">' + escHtml(it.obs).replace(/\n/g,'<br>') + '</td></tr>' : '') +
     '</table>';
 }
-function montarEmailLiberacao(itens, cert, quem){
+// Os dois valores que o e-mail mostra quando a tela não os guardou: saem do
+// mesmo cadastro de embalagens que a tela usa, então nunca divergem dela.
+function qlePesoBrutoCalculado(it){
+  const s = pesoBrutoSugerido(it);
+  return s ? numBR(s.total, 3) : '';
+}
+function qlePesoEmbalagem(it){
+  const emb = embalagemDoItem(it);
+  const p = pesoEmbalagemNum(emb);
+  if(!Number.isFinite(p)) return '';
+  return numBR(p, 3) + (emb && emb.codigo ? ' (' + emb.codigo + ')' : '');
+}
+
+function montarEmailLiberacao(itens, cert, quem, fotos){
+  const f = fotos || { anexos: 0, deixadas: [] };
+  const linhaFotos = f.anexos
+    ? (f.anexos === 1 ? 'Vai 1 foto anexada.' : 'Vão ' + f.anexos + ' fotos anexadas.') +
+      ((f.deixadas||[]).length ? ' Outras ' + f.deixadas.length + ' não couberam no e-mail e estão na galeria do pedido.' : '')
+    : ((f.deixadas||[]).length ? 'As fotos não couberam no e-mail — estão na galeria do pedido.' : '');
   const d = new Date();
   const quando = d.toLocaleDateString('pt-BR') + ' às ' + d.toLocaleTimeString('pt-BR', { hour:'2-digit', minute:'2-digit' });
   const corpo = itens.map((it,i)=> qleItemHtml(it, i, itens.length)).join('<div style="height:18px;"></div>');
@@ -14710,7 +15020,8 @@ function montarEmailLiberacao(itens, cert, quem){
     '<b>PROMETALS</b> — Qualidade</div>' +
     '<p style="font-family:Arial,Helvetica,sans-serif; font-size:11pt; color:#333; margin:0 0 16px;">' +
     escHtml(quem || 'A Qualidade') + ' liberou ' + (itens.length > 1 ? itens.length + ' itens' : 'um item') +
-    ' em ' + escHtml(quando) + '. Certificado <b>' + escHtml(cert.cert) + '</b> criado automaticamente.</p>' +
+    ' em ' + escHtml(quando) + '. Certificado <b>' + escHtml(cert.cert) + '</b> criado automaticamente.' +
+    (linhaFotos ? '<br>' + escHtml(linhaFotos) : '') + '</p>' +
     corpo +
     '<p style="font-family:Arial,Helvetica,sans-serif; font-size:10pt; color:#667; margin:18px 0 0;">' +
     'Enviado pelo Sistema Integrado Prometals ao lançar a liberação.</p>' +
@@ -14718,15 +15029,17 @@ function montarEmailLiberacao(itens, cert, quem){
   const texto = [
     (quem || 'A Qualidade') + ' liberou ' + (itens.length > 1 ? itens.length + ' itens' : 'um item') + ' em ' + quando + '.',
     'Certificado ' + cert.cert + ' criado automaticamente.',
-    ''
-  ].concat(itens.map((it,i)=>[
+  ].concat(linhaFotos ? [linhaFotos] : []).concat([''], itens.map((it,i)=>[
     (itens.length > 1 ? 'Liberação ' + String(i+1).padStart(2,'0') + ' — ' : '') + (it.tipo === 'discos' ? 'DISCOS' : 'PEÇAS'),
     'Cliente: ' + (it.cliente||'-'),
     'Descrição: ' + (it.descricao||'-'),
     'Item: ' + (it.itemCod||'-'),
     'Quantidade: ' + (it.qtd||'-'),
     'OP: ' + (it.op||'-') + '   PV: ' + (it.pv||'-'),
-    'Peso unitário: ' + (it.pesoUnit||'-') + '   líquido: ' + (it.pesoLiq||'-') + '   bruto: ' + (it.pesoBruto||'-'),
+    (it.tipo === 'discos' ? '' : 'Peso unitário: ' + (it.pesoUnit||'-') + '\n') +
+      'Peso líquido: ' + (it.pesoLiq||'-') + '   bruto: ' + (it.pesoBruto || qlePesoBrutoCalculado(it) || '-'),
+    'Peso da embalagem: ' + (qlePesoEmbalagem(it) || '-') +
+      (medidaDaEmbalagem(embalagemDoItem(it)) ? '   medida: ' + medidaDaEmbalagem(embalagemDoItem(it)) : ''),
     'Qtd. embalagem: ' + (it.volume||'-'),
     ''
   ].join('\n'))).join('\n');
@@ -14736,6 +15049,88 @@ function montarEmailLiberacao(itens, cert, quem){
 // Manda o aviso. A liberação JÁ ESTÁ GRAVADA quando isto roda: se o e-mail
 // falhar, a liberação não se desfaz — fica registrado o erro e o Comercial
 // continua vendo que a peça foi liberada.
+// ---------------------------------------------------------------------------
+// VERSÃO 8.6 — as fotos vão ANEXADAS, não como link
+//
+// Link dá trabalho a quem recebe: abre o navegador, pede login, vence. Foto
+// anexada abre no próprio e-mail, no celular, no computador e no histórico da
+// caixa de quem recebeu, pra sempre.
+//
+// O custo disso é o tamanho. O Graph manda a mensagem inteira num POST só e o
+// limite prático é por volta de 4 MB já em base64 (que infla o arquivo em um
+// terço). Uma foto de celular tem 3 a 5 MB. Então cada foto é REDESENHADA
+// aqui, no navegador, antes de virar anexo: no máximo 1600px no lado maior e
+// JPEG de qualidade 0,72 — o suficiente pra enxergar a peça e a etiqueta, e
+// pequeno o bastante pra caberem várias.
+//
+// As fotos são lidas do Storage, não da memória: assim o reenvio de um aviso
+// que falhou (dias depois, com o navegador já fechado) manda os mesmos anexos.
+const EMAIL_FOTO_LADO_MAX = 1600;
+const EMAIL_FOTO_QUALIDADE = 0.72;
+const EMAIL_ANEXOS_TETO = 2.5 * 1024 * 1024;   // base64, com folga pro corpo
+
+function fotoReduzida(blob){
+  return new Promise((resolve)=>{
+    const url = URL.createObjectURL(blob);
+    const img = new Image();
+    img.onload = ()=>{
+      try{
+        const maior = Math.max(img.width, img.height) || 1;
+        const escala = Math.min(1, EMAIL_FOTO_LADO_MAX / maior);
+        const c = document.createElement('canvas');
+        c.width = Math.max(1, Math.round(img.width * escala));
+        c.height = Math.max(1, Math.round(img.height * escala));
+        c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+        c.toBlob((b)=>{ URL.revokeObjectURL(url); resolve(b || blob); }, 'image/jpeg', EMAIL_FOTO_QUALIDADE);
+      }catch(e){ URL.revokeObjectURL(url); resolve(blob); }
+    };
+    // Não é imagem, ou o navegador não deu conta: vai como está e o teto
+    // decide se cabe. Melhor um anexo a mais do que um aviso a menos.
+    img.onerror = ()=>{ URL.revokeObjectURL(url); resolve(blob); };
+    img.src = url;
+  });
+}
+function blobParaBase64(blob){
+  return new Promise((resolve, reject)=>{
+    const r = new FileReader();
+    r.onload = ()=> resolve(String(r.result||'').split(',')[1] || '');
+    r.onerror = ()=> reject(r.error || new Error('não consegui ler a foto'));
+    r.readAsDataURL(blob);
+  });
+}
+// As fotos daquelas liberações, prontas pra virar anexo. Nunca derruba o
+// aviso: foto que não baixa ou não cabe fica de fora e o e-mail sai.
+async function anexosDaLiberacao(idsLiberacao){
+  const anexos = [], deixadas = [];
+  if(!idsLiberacao || !idsLiberacao.length) return { anexos, deixadas };
+  let fotos = [];
+  try{
+    const { data, error } = await sb.from('qualidade_fotos').select('*').in('liberacao_id', idsLiberacao);
+    if(error) throw error;
+    fotos = data || [];
+  }catch(e){ console.warn('Não consegui listar as fotos da liberação:', e); return { anexos, deixadas }; }
+  fotos.sort((a,b)=> String(a.categoria||'').localeCompare(String(b.categoria||'')));
+  let total = 0;
+  for(const f of fotos){
+    try{
+      const { data, error } = await sb.storage.from(ANEXOS_BUCKET).download(f.arquivo_path || f.path);
+      if(error || !data) throw (error || new Error('sem conteúdo'));
+      const menor = await fotoReduzida(data);
+      const bytes = await blobParaBase64(menor);
+      if(!bytes){ deixadas.push(f.nome || 'foto'); continue; }
+      if(total + bytes.length > EMAIL_ANEXOS_TETO){ deixadas.push(f.nome || 'foto'); continue; }
+      total += bytes.length;
+      const base = String(f.nome || 'foto').replace(/[\\/:*?"<>|]/g, '-').slice(0, 90);
+      anexos.push({ name: /\.(jpe?g|png|webp)$/i.test(base) ? base : base + '.jpg',
+                    contentType: 'image/jpeg', contentBytes: bytes });
+    }catch(e){
+      console.warn('Foto não anexada:', (f && f.nome) || f, e);
+      deixadas.push((f && f.nome) || 'foto');
+    }
+  }
+  return { anexos, deixadas };
+}
+
 async function avisarLiberacaoPorEmail(itens, cert, idsLiberacao){
   const cfg = qualidadeConfig || {};
   const dest = destinatariosDe('liberacao', (cfg.email_para && String(cfg.email_para).trim()) || QL_EMAIL_PADRAO, cfg.email_cc || '');
@@ -14747,12 +15142,13 @@ async function avisarLiberacaoPorEmail(itens, cert, idsLiberacao){
   // entra: ele não acompanha a produção por aqui.
   const cc = juntarEmails([dest.cc, emailsDosVendedoresInternos(itens)], [para]);
   const quem = (currentProfile && currentProfile.nome) || '';
-  const { html, texto } = montarEmailLiberacao(itens, cert, quem);
+  const { anexos, deixadas } = await anexosDaLiberacao(idsLiberacao);
+  const { html, texto } = montarEmailLiberacao(itens, cert, quem, { anexos: anexos.length, deixadas });
   const assunto = 'Liberação da Qualidade — ' + (itens[0] && itens[0].pv ? 'PV ' + itens[0].pv + ' · ' : '') +
                   'certificado ' + cert.cert;
   try{
     const { data, error } = await sb.functions.invoke('enviar-email-outlook', {
-      body: { to: para, cc: (cc || null), subject: assunto, text: texto, html }
+      body: { to: para, cc: (cc || null), subject: assunto, text: texto, html, attachments: anexos }
     });
     const problema = (error && (error.message || 'falha ao chamar a function')) || (data && data.error) || null;
     if(problema){
