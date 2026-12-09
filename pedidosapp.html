@@ -2669,7 +2669,7 @@
     <!-- ITENS PRONTOS (Atualização 3.7) -->
     <section id="tab-itens-prontos" style="display:none">
       <h1>Itens prontos</h1>
-      <div class="subhead">Itens que já terminaram a produção e estão aguardando faturamento — é um filtro ao vivo da situação real de cada item (não uma lista separada): o item sai daqui sozinho assim que avança pra "Aguardando coleta"/"Coletado", exatamente como já acontece na Fila de pedidos.</div>
+      <div class="subhead">Peças que já estão prontas e esperando nota — é um filtro ao vivo (não uma lista separada): entra o que a Qualidade liberou e o que foi marcado pronto, e sai sozinho conforme vai sendo faturado. Item faturado pela metade continua aqui com a sobra que já está pronta.</div>
 
       <div class="toolbar">
         <input type="text" id="busca-itens-prontos" placeholder="Buscar por cliente, código, descrição, PV ou vendedor..." oninput="renderItensProntos()">
@@ -2712,7 +2712,7 @@
       <div class="panel" style="padding:0; overflow:hidden;">
         <table>
           <thead><tr>
-            <th>Pedido/PV</th><th>Cliente</th><th>Código</th><th>Descrição</th><th>Quantidade</th><th>Vendedor</th><th>Data entrada</th><th>Data entrega</th><th>Pronto desde</th><th>Status</th>
+            <th>Pedido/PV</th><th>Cliente</th><th>Código</th><th>Descrição</th><th>Quantidade</th><th>Pronto pra faturar</th><th>Vendedor</th><th>Data entrada</th><th>Data entrega</th><th>Pronto desde</th><th>Status</th>
           </tr></thead>
           <tbody id="tbl-itens-prontos"></tbody>
         </table>
@@ -3474,7 +3474,7 @@
    ═══════════════════════════════════════════════════════════════ */
 // Versão exibida discretamente na barra lateral (ver #brand-version) — só
 // precisa trocar aqui quando lançar uma atualização nova.
-const APP_VERSION = '9.1';
+const APP_VERSION = '9.2';
 const SUPABASE_URL = 'https://chcckzziyrvdyjyxncgv.supabase.co';
 const SUPABASE_ANON_KEY = 'sb_publishable_3DRYi8H-u1HZHpaILRTGFg_rUw4WznA';
 const ANEXOS_BUCKET = 'anexos-pedidos';
@@ -12377,10 +12377,24 @@ function linhasItensProntos(){
   pedidos.forEach(p=>{
     if(p.cancelado) return;
     (p.itens||[]).forEach(it=>{
-      if(!ehSituacaoPronto(situacaoItem(p, it))) return;
+      // Versão 9.2 — a pergunta é "tem peça pronta esperando nota?", não
+      // "qual rótulo este item carrega?".
+      //
+      // Até aqui a tela filtrava pelo rótulo, e um item faturado pela metade
+      // nunca carrega o rótulo "pronto" — ele carrega "Faturado parcial".
+      // Resultado: um item com 8 de 82 faturadas e 18,5 já liberadas pela
+      // Qualidade ficava de fora desta lista, mesmo tendo peça pronta na
+      // prateleira esperando a próxima nota. Foi assim que o usuário achou:
+      // o chip no pedido dizia "18.5 liberadas p/ faturar" e a aba Itens
+      // prontos não mostrava o item.
+      const pronta = qtdProntaParaFaturar(p, it);
+      if(pronta <= 0.0001) return;
       linhas.push({
         pedidoId: p.id, cliente: p.nomeCliente||'', codigo: it.codigo||'', descricao: it.descricao||'',
-        quantidade: it.quantidade||'-', vendedor: p.vendedor||'-', dataEntrada: p.dataEntrada||'',
+        quantidade: it.quantidade||'-', quantidadePronta: pronta,
+        quantidadeFaturada: quantidadeFaturadaItem(p, it),
+        situacao: situacaoItem(p, it),
+        vendedor: p.vendedor||'-', dataEntrada: p.dataEntrada||'',
         dataEntrega: it.dataEntrega||'', dataPronto: it.dataPronto||'', pvInterno: p.proposta||'',
         item: it   // Versão 8.7: o card do Painel precisa saber se veio da Qualidade
       });
@@ -12423,11 +12437,12 @@ function renderItensProntos(){
       <td>${l.codigo||'-'}</td>
       <td>${l.descricao||'-'}</td>
       <td>${l.quantidade}</td>
+      <td><strong>${Math.round(l.quantidadePronta*1000)/1000}</strong></td>
       <td>${l.vendedor}</td>
       <td>${l.dataEntrada?formatarDataBR(l.dataEntrada):'-'}</td>
       <td>${l.dataEntrega?formatarDataBR(l.dataEntrega):'-'}</td>
       <td>${l.dataPronto?formatarDataBR(l.dataPronto):'-'}</td>
-      <td><span class="chip parcial">Pronto/aguardando faturamento</span></td>
+      <td>${situacaoChip(l.situacao, l.quantidadeFaturada, numQtd(l.quantidade))}</td>
     </tr>
   `).join('');
 }
