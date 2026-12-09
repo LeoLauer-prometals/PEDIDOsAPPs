@@ -2441,6 +2441,7 @@
               <option value="">Todos</option>
               <option value="novo">Aguardando confirmação</option>
               <option value="producao">Em produção</option>
+              <option value="liberado">Liberado para faturamento</option>
               <option value="parcial">Faturado parcial</option>
               <option value="total">Faturado total</option>
               <option value="finalizado">Finalizado</option>
@@ -3473,7 +3474,7 @@
    ═══════════════════════════════════════════════════════════════ */
 // Versão exibida discretamente na barra lateral (ver #brand-version) — só
 // precisa trocar aqui quando lançar uma atualização nova.
-const APP_VERSION = '8.9';
+const APP_VERSION = '9.1';
 const SUPABASE_URL = 'https://chcckzziyrvdyjyxncgv.supabase.co';
 const SUPABASE_ANON_KEY = 'sb_publishable_3DRYi8H-u1HZHpaILRTGFg_rUw4WznA';
 const ANEXOS_BUCKET = 'anexos-pedidos';
@@ -7809,6 +7810,13 @@ async function criarPedidoRapidoComUmItem({ nomeCliente, cnpj, tipo, dataEntrada
   // Versão 4.10 (pedido do usuário): o e-mail automático de novo pedido só
   // dispara pro lançamento normal (Formulário completo) — "Pedido rápido" e
   // "Itens prontos" (os dois passam por aqui) não mandam e-mail.
+  //
+  // Versão 8.9.1: a PASTA no OneDrive, ao contrário do e-mail, vale pros
+  // dois. E-mail é aviso — mandar à toa incomoda. Pasta é lugar — e um
+  // pedido sem lugar definido é justamente o que faz alguém, lá na frente,
+  // inventar um. Pedido sem OC e sem anexo nenhum também ganha a dele: ela
+  // fica vazia esperando a foto da liberação.
+  if(pedidoCompleto) criarPastaDoPedidoNoOneDrive(pedidoCompleto);
   return { pedidoCompleto, resultadoCadastro, numero: inserted.numero };
 }
 
@@ -8077,15 +8085,65 @@ function computeNotaStatus(p){
   if(totalPedido > 0 && faturado >= totalPedido * 0.995) return 'total';
   return 'parcial';
 }
+// Versão 9.0 — quanto do PEDIDO já foi faturado, somando as quantidades
+// item a item. É a conta que `computeNotaStatus` não faz: aquela mede VALOR
+// (quanto em R$ do pedido já saiu em nota), que é a pergunta certa pra aba
+// Saídas e a errada pra "o pedido acabou?".
+//
+// Um pedido só está faturado por inteiro quando NENHUMA quantidade ficou
+// para trás. Nota coletada não entra nesta conta — coleta é assunto da
+// saída, e era justamente ela que fazia pedido pela metade parecer pronto.
+function faturamentoDoPedido(p){
+  let qtdTotal = 0, qtdFaturada = 0, temPronto = false;
+  (p.itens||[]).forEach(it=>{
+    const total = numQtd(it.quantidade);
+    const fat = Math.min(total, quantidadeFaturadaItem(p, it));
+    qtdTotal += total;
+    qtdFaturada += fat;
+    // Versão 9.1: vale também pro item já faturado pela metade cuja sobra
+    // foi liberada — era ele que ficava invisível.
+    if(qtdProntaParaFaturar(p, it) > 0.0001) temPronto = true;
+  });
+  const qtdAberta = Math.max(0, qtdTotal - qtdFaturada);
+  return {
+    qtdTotal, qtdFaturada, qtdAberta,
+    algoFaturado: qtdFaturada > 0.0001,
+    tudoFaturado: qtdTotal > 0 && qtdAberta <= 0.0001,
+    temPronto,
+  };
+}
 function statusPedido(p){
   if(p.cancelado) return {text:'cancelado', cls:'cancelado'};
   // Versão 4.9: "finalizado" é um rótulo manual (reversível) por cima do
   // status normal — não muda como o pedido é contado em nenhum lugar, só
   // aparece como etiqueta própria no status enquanto estiver marcado.
   if(p.finalizado) return {text:'finalizado', cls:'finalizado'};
+  const f = faturamentoDoPedido(p);
   const ns = computeNotaStatus(p);
-  if(ns === 'total') return {text:'faturado total', cls:'total'};
-  if(ns === 'parcial') return {text:'faturado parcial', cls:'parcial'};
+
+  // Quem decide é a QUANTIDADE, como pedido: o pedido só sai de andamento
+  // quando nenhuma peça ficou para trás.
+  //
+  // Tentei antes exigir as duas coisas (quantidade E valor) achando que era
+  // o lado seguro. Não é: basta um centavo de diferença entre o valor da
+  // nota e o valor do pedido — arredondamento, IPI lançado de outro jeito —
+  // pra um pedido com tudo entregue nunca mais chegar em "faturado total".
+  // Trocar um erro por outro não é conserto.
+  //
+  // O valor continua valendo onde ele é a resposta certa: quando o pedido
+  // não tem quantidade utilizável (pedido antigo, item sem quantidade), aí
+  // não há o que contar e vale o comportamento de sempre.
+  if(f.qtdTotal > 0){
+    if(f.tudoFaturado) return {text:'faturado total', cls:'total'};
+    // Nota que existe mas cujas quantidades não cruzam com item nenhum
+    // (lançamento antigo, sem vínculo) conta como parcial: alguma coisa
+    // saiu, e o que não dá pra confirmar não vira "concluído".
+    if(f.algoFaturado || ns === 'parcial' || ns === 'total') return {text:'faturado parcial', cls:'parcial'};
+  }else{
+    if(ns === 'total') return {text:'faturado total', cls:'total'};
+    if(ns === 'parcial') return {text:'faturado parcial', cls:'parcial'};
+  }
+  if(f.temPronto) return {text:'liberado para faturamento', cls:'parcial'};
   return p.status==='novo' ? {text:'aguardando confirmação', cls:'novo'} : {text:'em produção', cls:'producao'};
 }
 function isSemNota(p){ return p.notaTipo === 'Sem NF'; }
@@ -8108,8 +8166,12 @@ function statusTextoParaAba(p, aba){
 function statusValorParaAba(p, aba){
   if(aba==='pedidos'){
     if(p.finalizado) return 'finalizado';
-    const ns = computeNotaStatus(p);
-    return (ns==='total' || ns==='parcial') ? ns : p.status; // 'novo' | 'producao'
+    // Versão 9.0: sai da MESMA função que desenha o chip, pra o filtro não
+    // poder discordar do que a tela mostra. `cls` já é 'total' | 'parcial' |
+    // 'producao' | 'novo'; só o estado novo precisa de nome próprio.
+    const st = statusPedido(p);
+    if(st.text === 'liberado para faturamento') return 'liberado';
+    return st.cls;
   }
   if(aba==='semnota'){
     if(p.finalizado) return 'finalizado';
@@ -9030,11 +9092,11 @@ function openDetail(id){
     const fatorItem = fatorIPI(p);
     const comIPI = parseValor(it.valorSemIPI) * fatorItem;
     const sit = situacaoItem(p, it);
-    // O checkbox "pronto" só faz sentido enquanto o item ainda não saiu de
-    // fato (nota/documento emitido) — depois disso a situação já avançou
-    // sozinha pra "Aguardando coleta"/"Coletado" e marcar/desmarcar pronto
-    // não muda mais nada.
-    const podeMarcarPronto = situacaoAindaNaoFaturado(sit) && !p.cancelado;
+    // O checkbox "pronto" só faz sentido enquanto sobra quantidade por
+    // faturar. Faturado por inteiro, marcar/desmarcar pronto não muda nada.
+    // (Versão 9.0: item faturado PELA METADE continua podendo ser marcado —
+    // antes ele saía desta condição assim que a primeira nota o tocava.)
+    const podeMarcarPronto = !ehSituacaoFaturado(sit) && !p.cancelado;
     return `<div class="pedido-item-card">
       <div class="pic-header">
         <span class="pic-codigo">${it.codigo||'-'}</span>
@@ -9042,6 +9104,8 @@ function openDetail(id){
         ${chipManutencaoItem(it.codigo)}
         ${(it.desenhoArquivos&&it.desenhoArquivos.length) ? `<span title="Desenho anexado">📎 ${it.desenhoArquivos.length} desenho(s)</span>` : '<span class="pic-sem-desenho" title="Sem desenho anexado">⚠ sem desenho</span>'}
         ${p.finalizado ? '<span class="chip finalizado">finalizado</span>' : situacaoChip(sit, quantidadeFaturadaItem(p, it), numQtd(it.quantidade))}
+        ${p.finalizado ? '' : prontoChip(p, it)}
+        ${p.finalizado ? '' : saidaChip(situacaoSaidaItem(p, it))}
       </div>
       ${it.descricao ? `<div class="pic-desc">${it.descricao}</div>` : ''}
       <div class="pic-dados">
@@ -11514,10 +11578,39 @@ function quantidadeFaturadaItem(p, it){
 // `=== 'Pronto/aguardando faturamento'` passou a perguntar pelas duas
 // funções abaixo. Quem mexer nisso depois: acrescente o estado novo nelas,
 // não espalhe comparação de texto pelo código.
-const SIT_PRODUCAO = ['Em produção', 'Liberado parcial para faturar'];
+// ═══════════════════════════════════════════════════════════════════
+// VERSÃO 9.0 — O ANDAMENTO DO PEDIDO E O ANDAMENTO DA SAÍDA SÃO DUAS
+// COISAS DIFERENTES
+//
+// O que estava errado: `situacaoItem` dava o item por resolvido assim que
+// QUALQUER quantidade dele entrava numa nota. Um item de 100 peças com 30
+// faturadas virava "Aguardando coleta"; marcada a coleta daquela nota,
+// virava "Coletado" — e as 70 peças que ninguém produziu sumiam da vista.
+// A limitação estava documentada aqui mesmo desde 2026-09-24, e os
+// relatórios já contornavam ela com `quantidadeAberta`. O conserto é parar
+// de contornar: o status do item passa a sair da QUANTIDADE.
+//
+//   situacaoItem      → andamento da PRODUÇÃO e do FATURAMENTO do item.
+//                       Nunca fala de coleta.
+//   situacaoSaidaItem → andamento da SAÍDA daquele item: a nota/documento
+//                       que o cobriu foi coletada ou não.
+//
+// As duas saem das mesmas primitivas (`quantidadeFaturadaItem` e
+// `pacoteQueCobreItem`), então não existe uma segunda contabilidade
+// correndo em paralelo — existe a mesma conta respondendo duas perguntas.
+//
+// Quem mexer nisto depois: acrescente o estado novo nas listas abaixo, não
+// espalhe comparação de texto pelo código.
+// ═══════════════════════════════════════════════════════════════════
+// Ainda tem quantidade por produzir ou por faturar.
+const SIT_PRODUCAO = ['Em produção', 'Liberado parcial para faturar', 'Faturado parcial'];
+// Pronto/liberado e nada faturado ainda.
 const SIT_PRONTO   = ['Pronto/aguardando faturamento', 'Liberado para faturar'];
+// Quantidade inteira faturada: para este item, acabou.
+const SIT_FATURADO = ['Faturado'];
 function ehSituacaoProducao(sit){ return SIT_PRODUCAO.includes(sit); }
 function ehSituacaoPronto(sit){ return SIT_PRONTO.includes(sit); }
+function ehSituacaoFaturado(sit){ return SIT_FATURADO.includes(sit); }
 // Quanto do item já foi liberado, e se isso cobre a quantidade toda.
 function liberacaoDoItem(it){
   const lib = parseFloat(String(it && it.liberadoQtd != null ? it.liberadoQtd : '').toString().replace(',','.'));
@@ -11526,29 +11619,86 @@ function liberacaoDoItem(it){
   const cobreTudo = Number.isFinite(total) && total > 0 ? lib >= total - 0.0001 : false;
   return { qtd: lib, total: Number.isFinite(total) ? total : null, cobreTudo };
 }
+// Versão 9.1 — quanto deste item está pronto pra entrar na PRÓXIMA nota.
+//
+// A 9.0 separou produção de saída, mas deixou um buraco no meio: assim que
+// uma peça era faturada, o item virava "Faturado parcial" e a liberação da
+// Qualidade sumia da tela. Um item com 30 de 100 faturadas e as outras 70 já
+// liberadas ficava IDÊNTICO a um com 30 faturadas e nada liberado — e quem
+// emite a nota não tinha como saber em qual deles havia peça esperando.
+//
+// A conta é simples: do que a Qualidade liberou, tire o que já saiu. Item
+// marcado "pronto" na mão, sem liberação da Qualidade, conta a quantidade
+// aberta inteira — é o que "pronto" sempre quis dizer.
+function qtdProntaParaFaturar(p, it){
+  const total = numQtd(it.quantidade);
+  const faturada = Math.min(total, quantidadeFaturadaItem(p, it));
+  const aberta = Math.max(0, total - faturada);
+  if(aberta <= 0.0001) return 0;
+  const lib = liberacaoDoItem(it);
+  if(lib) return Math.max(0, Math.min(aberta, lib.qtd - faturada));
+  return it.pronto ? aberta : 0;
+}
 function situacaoItem(p, it){
   if(p.cancelado) return 'Cancelado';
-  const pacote = pacoteQueCobreItem(p, it);
-  if(!pacote){
-    const lib = liberacaoDoItem(it);
-    if(lib) return lib.cobreTudo ? 'Liberado para faturar' : 'Liberado parcial para faturar';
-    return it.pronto ? 'Pronto/aguardando faturamento' : 'Em produção';
+  const total = numQtd(it.quantidade);
+  const faturada = quantidadeFaturadaItem(p, it);
+
+  // Faturado por inteiro: para este item acabou. Se a nota dele já foi
+  // coletada ou não é assunto da SAÍDA, não do item — ver situacaoSaidaItem.
+  if(total > 0 && faturada >= total - 0.0001) return 'Faturado';
+  // Alguma coisa saiu, mas não tudo. Este é o estado que não existia e que
+  // fazia as peças restantes sumirem.
+  if(faturada > 0.0001) return 'Faturado parcial';
+
+  // Nada faturado ainda: vale o andamento da produção.
+  const lib = liberacaoDoItem(it);
+  if(lib) return lib.cobreTudo ? 'Liberado para faturar' : 'Liberado parcial para faturar';
+  return it.pronto ? 'Pronto/aguardando faturamento' : 'Em produção';
+}
+// O andamento da SAÍDA deste item: a nota/documento que o cobriu já foi
+// coletada? Vazio quando nada dele saiu ainda.
+//
+// Versão 2026-10-29 (correção mantida): pra "Sem NF", a coleta antes sempre
+// olhava só p.coletaStatus (o pedido inteiro), ignorando QUAL documento
+// cobriu este item — por isso um item coberto pelo documento ainda não
+// coletado aparecia "Coletado" se QUALQUER outro documento do mesmo pedido
+// já tivesse sido marcado. Vale o status do próprio documento, com fallback
+// pro campo antigo do pedido só quando aquele documento específico ainda não
+// tem o campo novo preenchido (gerado antes da migracao_5_0.sql).
+function situacaoSaidaItem(p, it){
+  const pacotes = pacotesQueCobremItem(p, it);
+  if(!pacotes.length) return '';
+  // Basta UMA ainda não coletada pra o item não estar coletado. A alternativa
+  // — olhar só a primeira nota — dizia "Coletado" num item cuja última nota
+  // ainda estava na expedição.
+  const faltaAlguma = pacotes.some(pacote=>{
+    const efetivo = pacote.coletaStatus || (isSemNota(p) ? p.coletaStatus : null);
+    return efetivo !== 'coletada';
+  });
+  return faltaAlguma ? 'Aguardando coleta' : 'Coletado';
+}
+// TODAS as notas/documentos que cobrem este item — um item faturado em três
+// vezes tem três. `pacoteQueCobreItem` devolve só a primeira (é o que os
+// relatórios de saída usam pra dizer "saiu na nota tal"); esta aqui é pra
+// quando a pergunta é sobre o conjunto.
+function pacotesQueCobremItem(p, it){
+  const origens = isSemNota(p) ? (p.documentosSemNota||[]) : (p.notas||[]);
+  if(it.dbId){
+    const diretos = origens.filter(o=> (o.itens||[]).some(x=> x.itemId && x.itemId === it.dbId));
+    if(diretos.length) return diretos;
   }
-  // Versão 2026-10-29 (correção): pra "Sem NF", a coleta antes sempre olhava
-  // só p.coletaStatus (o pedido inteiro), ignorando QUAL documento (`pacote`)
-  // cobriu este item — por isso um item coberto pelo documento ainda não
-  // coletado aparecia "Coletado" se QUALQUER outro documento do mesmo pedido
-  // já tivesse sido marcado. Agora usa o status do próprio documento
-  // (`pacote.coletaStatus`) primeiro, com fallback pro campo antigo do
-  // pedido só quando esse documento específico ainda não tem o campo novo
-  // preenchido (documento gerado antes da migracao_5_0.sql).
-  const coletaStatusEfetivo = pacote.coletaStatus || (isSemNota(p) ? p.coletaStatus : null);
-  return coletaStatusEfetivo === 'coletada' ? 'Coletado' : 'Aguardando coleta';
+  const unico = pacoteQueCobreItem(p, it);   // lançamento antigo, sem vínculo
+  return unico ? [unico] : [];
 }
 // "ainda não faturado/despachado" cobre as duas situações que antecedem a
 // saída — item em produção normal, e item pronto mas ainda esperando entrar
 // numa nota/documento — pra não confundir os relatórios de "Saídas" (que só
 // devem contar o que já saiu de fato).
+// Versão 9.0: deixou de ser usada pelas telas (quem pergunta "já saiu?"
+// agora pergunta pela QUANTIDADE, não pelo rótulo). Fica aqui porque
+// continua sendo a resposta certa pra "este item ainda tem peça por sair",
+// e `ehSituacaoProducao` já inclui o faturado parcial.
 function situacaoAindaNaoFaturado(sit){
   return ehSituacaoProducao(sit) || ehSituacaoPronto(sit);
 }
@@ -11559,12 +11709,36 @@ function situacaoAindaNaoFaturado(sit){
 function situacaoChip(sit, qtdFaturada, qtdTotal){
   const cls = {'Em produção':'producao','Pronto/aguardando faturamento':'parcial',
                'Liberado parcial para faturar':'producao','Liberado para faturar':'parcial',
+               'Faturado parcial':'parcial','Faturado':'total',
                'Aguardando coleta':'pendente','Coletado':'total','Cancelado':'cancelado'}[sit] || 'pendente';
-  const mostraParcial = (sit==='Aguardando coleta' || sit==='Coletado') && qtdTotal!=null && qtdFaturada!=null && qtdFaturada < qtdTotal - 0.0001;
+  // Versão 9.0: o X/Y aparece em TODO estado que tem quantidade pendente,
+  // não só nos de saída. É ele que responde "faltam quantas?" sem a pessoa
+  // ter que abrir o pedido e somar nota por nota.
+  const mostraParcial = qtdTotal != null && qtdFaturada != null
+    && qtdFaturada > 0.0001 && qtdFaturada < qtdTotal - 0.0001;
+  const restante = mostraParcial ? Math.round((qtdTotal - qtdFaturada) * 1000) / 1000 : 0;
   const parcialHtml = mostraParcial
-    ? ` <span class="qtd-parcial" title="Quantidade já faturada deste item — as outras ${(qtdTotal-qtdFaturada)} unidade(s) ainda não entraram em nenhuma nota/documento">${qtdFaturada}/${qtdTotal}</span>`
+    ? ` <span class="qtd-parcial" title="Já faturadas ${qtdFaturada} de ${qtdTotal}. As outras ${restante} ainda não entraram em nenhuma nota/documento.">${qtdFaturada}/${qtdTotal}</span>`
     : '';
   return `<span class="chip ${cls}">${sit}</span>${parcialHtml}`;
+}
+// O chip do andamento da SAÍDA (coleta). Vazio quando nada saiu ainda.
+function saidaChip(sitSaida){
+  if(!sitSaida) return '';
+  const cls = sitSaida === 'Coletado' ? 'total' : 'pendente';
+  return `<span class="chip ${cls}">${sitSaida}</span>`;
+}
+// Versão 9.1 — "ainda tem peça esperando nota, e são tantas". Só aparece
+// quando o item JÁ TEM parte faturada: enquanto nada saiu, quem diz isso é o
+// próprio status ("Liberado para faturar"), e dois chips falando a mesma
+// coisa seria ruído.
+function prontoChip(p, it){
+  const sit = situacaoItem(p, it);
+  if(sit !== 'Faturado parcial') return '';
+  const pronta = qtdProntaParaFaturar(p, it);
+  if(pronta <= 0.0001) return '';
+  const n = Math.round(pronta * 1000) / 1000;
+  return `<span class="chip parcial" title="A Qualidade já liberou estas ${n} — podem entrar na próxima nota.">${n} liberada${n === 1 ? '' : 's'} p/ faturar</span>`;
 }
 // Nota/documento que efetivamente cobriu esse item — usado nos relatórios
 // de Saídas. Mesmo pacote calculado por `pacoteQueCobreItem`, então já
@@ -11619,6 +11793,10 @@ function linhaItem(p, it){
     notaTipo: isSemNota(p) ? 'Sem NF' : 'Com NF',
     dataEntrada: p.dataEntrada || '',
     situacao: situacaoItem(p, it),
+    // Versão 9.0 — o andamento da SAÍDA, separado do andamento do item.
+    situacaoSaida: situacaoSaidaItem(p, it),
+    // Versão 9.1 — quanto já pode entrar na próxima nota.
+    quantidadePronta: qtdProntaParaFaturar(p, it),
     saidaNumero: saida ? saida.numero : '', dataSaida: saida ? saida.data : '',
     coletaData: saida ? saida.coletaData : '',
     beneficiario: beneficiario || '', pctBonus,
@@ -11820,8 +11998,11 @@ const RELATORIOS = {
   },
   'saidas-cliente': {
     nome: 'Saídas por cliente',
-    descricao: 'Só itens já faturados/despachados (nota ou documento emitido), agrupados por cliente.',
-    filtroExtra: l=>!situacaoAindaNaoFaturado(l.situacao),
+    descricao: 'Só itens com quantidade já faturada/despachada (nota ou documento emitido), agrupados por cliente. Item faturado pela metade entra, com a quantidade que saiu.',
+    // Versão 9.0: antes era "não está em produção nem pronto", o que deixava
+    // de fora o item faturado pela metade — justamente o que a aba Saídas
+    // precisa mostrar. Agora a pergunta é direta: saiu alguma quantidade?
+    filtroExtra: l=> l.quantidadeFaturada > 0.0001,
     groupBy: l=>l.cliente,
     ordenar: (a,b)=> a.cliente.localeCompare(b.cliente) || (a.dataSaida||'').localeCompare(b.dataSaida||''),
     colunas: [
@@ -11834,15 +12015,19 @@ const RELATORIOS = {
       {label:'Código do item', get:l=>l.codigo},
       {label:'Descrição do item', get:l=>l.descricao},
       {label:'Quantidade', get:celQtd},
+      {label:'Qtd. faturada', get:l=>celQtdNum(l.quantidadeFaturada)},
       {label:'Valor faturado', get:l=>celMoeda(l.valorComIPI), excel:l=>l.valorComIPI, tot:l=>l.valorComIPI},
-      {label:'Situação', get:l=>l.situacao, chip:true},
+      // A aba Saídas pergunta "essa saída foi coletada?", não "o item
+      // acabou?" — por isso aqui a Situação é a da SAÍDA.
+      {label:'Situação da saída', get:l=>l.situacaoSaida || '-', chip:true},
+      {label:'Situação do item', get:l=>l.situacao, chip:true},
       {label:'Data da coleta', get:l=>l.coletaData ? celData(l.coletaData) : '-'}
     ]
   },
   'saidas-nota': {
     nome: 'Saídas (com e/ou sem nota)',
-    descricao: 'Só itens já faturados/despachados — use o filtro "Nota" pra ver só com NF, só sem NF, ou os dois juntos.',
-    filtroExtra: l=>!situacaoAindaNaoFaturado(l.situacao),
+    descricao: 'Só itens com quantidade já faturada/despachada — use o filtro "Nota" pra ver só com NF, só sem NF, ou os dois juntos.',
+    filtroExtra: l=> l.quantidadeFaturada > 0.0001,
     groupBy: l=>l.notaTipo,
     ordenar: (a,b)=> a.notaTipo.localeCompare(b.notaTipo) || (a.dataSaida||'').localeCompare(b.dataSaida||''),
     colunas: [
@@ -11854,8 +12039,10 @@ const RELATORIOS = {
       {label:'Código do item', get:l=>l.codigo},
       {label:'Descrição do item', get:l=>l.descricao},
       {label:'Quantidade', get:celQtd},
+      {label:'Qtd. faturada', get:l=>celQtdNum(l.quantidadeFaturada)},
       {label:'Valor faturado', get:l=>celMoeda(l.valorComIPI), excel:l=>l.valorComIPI, tot:l=>l.valorComIPI},
-      {label:'Situação', get:l=>l.situacao, chip:true},
+      {label:'Situação da saída', get:l=>l.situacaoSaida || '-', chip:true},
+      {label:'Situação do item', get:l=>l.situacao, chip:true},
       {label:'Data da coleta', get:l=>l.coletaData ? celData(l.coletaData) : '-'}
     ]
   },
@@ -11882,8 +12069,12 @@ const RELATORIOS = {
   // ---- 4 relatórios novos da Atualização 3.7 ----
   'emissao-nota-fiscal': {
     nome: 'Emissão de Nota Fiscal',
-    descricao: 'Itens já prontos ou aguardando coleta — ainda sem nota/documento cobrindo 100% da quantidade — pra apoiar quem emite a nota fiscal.',
-    filtroExtra: l=> ehSituacaoPronto(l.situacao) || l.situacao==='Aguardando coleta',
+    descricao: 'Itens com quantidade já liberada pela Qualidade (ou marcada pronta) e ainda sem nota — inclusive a sobra de item faturado pela metade. É o que dá pra faturar hoje.',
+    // Versão 9.1: a pergunta certa não é "sobrou quantidade?" — é "sobrou
+    // quantidade JÁ LIBERADA?". Listar item cuja sobra ainda está na
+    // produção enche a lista de quem emite nota com coisa que ele não pode
+    // faturar hoje.
+    filtroExtra: l=> l.quantidadePronta > 0.0001,
     groupBy: l=>l.cliente,
     ordenar: (a,b)=> a.cliente.localeCompare(b.cliente) || (a.dataEntrada||'').localeCompare(b.dataEntrada||''),
     colunas: [
@@ -11892,7 +12083,9 @@ const RELATORIOS = {
       {label:'PV interno', get:l=>l.pvInterno || '-'},
       {label:'Código do item', get:l=>l.codigo},
       {label:'Descrição do item', get:l=>l.descricao},
-      {label:'Quantidade', get:celQtd},
+      {label:'Quantidade total', get:celQtd},
+      {label:'Já faturado', get:l=>celQtdNum(l.quantidadeFaturada)},
+      {label:'Pronto pra faturar', get:l=>celQtdNum(l.quantidadePronta), excel:l=>l.quantidadePronta, tot:l=>l.quantidadePronta},
       {label:'Valor sem IPI', get:l=>celMoeda(l.valorSemIPI), excel:l=>l.valorSemIPI, tot:l=>l.valorSemIPI},
       {label:'Valor com IPI', get:l=>celMoeda(l.valorComIPI), excel:l=>l.valorComIPI, tot:l=>l.valorComIPI},
       {label:'Faturamento', get:l=> l.faturamentoTipo + (l.faturamentoData ? (' ('+celData(l.faturamentoData)+')') : '')},
@@ -13808,8 +14001,10 @@ function pedidosEmAtrasoLista(){
   const hoje = hojeISO();
   return pedidos.filter(p=>{
     if(p.cancelado || p.finalizado) return false;
-    const faturadoTotal = isSemNota(p) ? computeSemNotaStatus(p)==='total' : computeNotaStatus(p)==='total';
-    if(faturadoTotal) return false;
+    // Versão 9.0: por quantidade. Pedido cujo VALOR já foi coberto mas que
+    // ainda tem peça por produzir continua podendo atrasar — era aqui que
+    // ele sumia do card de atraso.
+    if(faturamentoDoPedido(p).tudoFaturado) return false;
     return (p.itens||[]).some(it=> it.dataEntrega && it.dataEntrega < hoje && ehSituacaoProducao(situacaoItem(p, it)));
   });
 }
@@ -13817,7 +14012,8 @@ function pedidosEmProducaoLista(){
   // Mesma conta do Painel: pedido colocado em produção e ainda não faturado
   // por inteiro. Antes desta versão o card da Qualidade contava outra coisa
   // ("algum item em produção") e os dois números divergiam na tela.
-  return pedidos.filter(p=> p.status === 'producao' && computeNotaStatus(p) !== 'total' && !p.cancelado && !p.finalizado);
+  // Versão 9.0: "ainda não faturado por inteiro" agora é pela quantidade.
+  return pedidos.filter(p=> p.status === 'producao' && !faturamentoDoPedido(p).tudoFaturado && !p.cancelado && !p.finalizado);
 }
 function liberacoesDoMes(){
   const mes = hojeISO().slice(0,7);
@@ -15275,11 +15471,38 @@ async function carregarConfigQualidade(){
   }catch(e){ console.warn('Configuração da Qualidade indisponível:', e); }
 }
 
+// ═══════════════════════════════════════════════════════════════════
+// VERSÃO 9.0 — O E-MAIL DE LIBERAÇÃO, UM CARTÃO POR LIBERAÇÃO
+//
+// Com três liberações no mesmo aviso, as tabelas vinham coladas e quem
+// recebia não enxergava onde uma terminava e a outra começava. Agora cada
+// liberação é um cartão fechado, com faixa numerada em laranja, e entre
+// cartões há um vão de 28px com um traço no meio — a separação funciona
+// mesmo em cliente de e-mail que ignora metade do CSS.
+//
+// Regras de e-mail que mandam no desenho daqui:
+//   · só tabela e estilo inline. Outlook renderiza com o motor do Word:
+//     flexbox, grid e <style> no topo não valem;
+//   · largura fixa no container e nenhuma unidade relativa que o Word
+//     interprete de outro jeito;
+//   · nada de imagem de fundo nem fonte da web — Arial e as cores da casa.
+// ═══════════════════════════════════════════════════════════════════
 const QLE = {
   tabela: 'width:100%; max-width:620px; border-collapse:collapse; font-family:Arial,Helvetica,sans-serif;',
   faixa:  'background:#09222E; color:#FFFFFF; font-weight:bold; text-align:center; padding:9px 10px; font-size:13pt; letter-spacing:.5px;',
   rotulo: 'background:#DCE6F1; color:#1F3864; font-size:11pt; font-weight:bold; text-align:center; border:1px solid #B8C4D9; padding:6px 9px; width:190px;',
   valor:  'color:#000000; font-size:11pt; text-align:left; border:1px solid #B8C4D9; padding:6px 9px;',
+  // --- Versão 9.0 ---
+  cartao:   'width:100%; max-width:620px; border-collapse:separate; border:2px solid #09222E; background:#FFFFFF; font-family:Arial,Helvetica,sans-serif;',
+  capa:     'background:#F07A1F; color:#FFFFFF; padding:11px 14px; font-family:Arial,Helvetica,sans-serif;',
+  capaNum:  'font-size:15pt; font-weight:bold; letter-spacing:.6px; margin:0;',
+  capaTipo: 'font-size:10pt; color:#FFF3E6; letter-spacing:.8px; text-transform:uppercase;',
+  grupo:    'background:#09222E; color:#FFFFFF; font-weight:bold; text-align:left; padding:7px 14px; font-size:10.5pt; letter-spacing:.9px;',
+  destaque: 'background:#FFF6EE; border:1px solid #F3C79B; padding:10px 14px; font-family:Arial,Helvetica,sans-serif;',
+  destRot:  'font-size:8.5pt; color:#8A5A28; letter-spacing:.7px; text-transform:uppercase; padding:0 14px 2px 0;',
+  destVal:  'font-size:13pt; color:#09222E; font-weight:bold; padding:0 14px 0 0;',
+  vao:      'height:28px; line-height:28px; font-size:1px;',
+  traco:    'border-top:1px dashed #B8C4D9; font-size:1px; line-height:1px; height:1px;',
 };
 function qleLinha(rotulo, valor){
   if(valor === null || valor === undefined || String(valor).trim() === '') return '';
@@ -15322,41 +15545,86 @@ function qleConferencias(c){
     qleLinha('Encaminhado para expedição', marca(c.expedicao));
 }
 // O bloco de um item, no desenho do documento.
-function qleItemHtml(it, i, total){
+// Versão 9.0 — um cartão fechado por liberação.
+//
+// A ordem segue o que a pessoa procura primeiro: a faixa numerada diz QUAL
+// liberação é; a tira de destaque responde "que item, quanto, pra quem, em
+// que OP" sem leitura; e só então vêm os blocos de detalhe.
+function qleDestaque(it){
+  const campos = [
+    ['Item', it.itemCod], ['Quantidade', it.qtd], ['Cliente', it.cliente], ['OP', it.op],
+  ].filter(([, v])=> String(v||'').trim() !== '');
+  if(!campos.length) return '';
+  const rotulos = campos.map(([r])=> '<td style="' + QLE.destRot + '" nowrap>' + escHtml(r) + '</td>').join('');
+  const valores = campos.map(([, v])=> '<td style="' + QLE.destVal + '" nowrap>' + escHtml(String(v)) + '</td>').join('');
+  return '<tr><td colspan="2" style="padding:0;">' +
+    '<table cellspacing="0" cellpadding="0" style="width:100%; border-collapse:collapse;"><tr><td style="' + QLE.destaque + '">' +
+      '<table cellspacing="0" cellpadding="0" style="border-collapse:collapse;">' +
+        '<tr>' + rotulos + '</tr><tr>' + valores + '</tr>' +
+      '</table>' +
+    '</td></tr></table></td></tr>';
+}
+function qleGrupo(texto){
+  return '<tr><td colspan="2" style="' + QLE.grupo + '">' + escHtml(texto) + '</td></tr>';
+}
+// As fotos daquela liberação, nomeadas, pra quem recebe saber a qual item
+// cada anexo pertence sem abrir um por um.
+function qleFotosDoItem(nomes){
+  if(!nomes || !nomes.length) return '';
+  return qleGrupo('FOTOS ANEXADAS') +
+    '<tr><td colspan="2" style="' + QLE.valor + '">' +
+    nomes.map(n=> escHtml(n)).join('<br>') + '</td></tr>';
+}
+function qleItemHtml(it, i, total, fotosDoItem){
   const disco = it.tipo === 'discos';
   const unit = parseFloat(String(it.pesoUnit||'').replace(',','.'));
   const qtd  = parseFloat(String(it.qtd||'').replace(',','.'));
   const total_kg = (Number.isFinite(unit) && Number.isFinite(qtd))
     ? (unit*qtd).toLocaleString('pt-BR', { maximumFractionDigits:3 }) : '';
-  return '<table style="' + QLE.tabela + '" cellspacing="0" cellpadding="0">' +
-    qleFaixa(disco ? 'LIBERAÇÃO DE DISCOS' : 'LIBERAÇÃO DE PEÇAS') +
-    (total > 1 ? qleLinha('Liberação', String(i+1).padStart(2,'0') + ' de ' + String(total).padStart(2,'0')) : '') +
-    qleFaixa('DADOS GERAIS') +
+
+  const corpo =
+    qleDestaque(it) +
+    qleGrupo('IDENTIFICAÇÃO DO ITEM') +
     qleLinha('Cliente', it.cliente) +
     qleLinha('Descrição', it.descricao) +
-    qleLinha('Item', it.itemCod) +
-    qleLinha('Quantidade', it.qtd) +
+    qleLinha('Código do item', it.itemCod) +
+    qleGrupo('PRODUÇÃO') +
+    qleLinha('Quantidade liberada', it.qtd) +
     qleLinha('OP', it.op) +
     qleLinha('PV', it.pv) +
-    qleFaixa('PESO (KG)') +
+    qleGrupo('PESO E EMBALAGEM (KG)') +
     (disco ? '' : qleLinha('Peso unitário', it.pesoUnit)) +
     (disco ? '' : qleLinha('Peso total das peças', total_kg)) +
     qleLinha('Peso líquido', it.pesoLiq) +
     // Versão 8.6 — os dois sumiam do e-mail quando o Luiz não apertava
-    // "usar": `qleLinha` esconde a linha vazia. Agora o peso bruto cai na
-    // conta (líquido + embalagem cadastrada) quando não foi digitado, e o
-    // peso da embalagem passa a ter linha própria — era o que faltava pra
-    // quem recebe conferir o volume sem abrir o sistema.
+    // "usar": `qleLinha` esconde a linha vazia. O peso bruto cai na conta
+    // (líquido + embalagem cadastrada) quando não foi digitado, e o peso da
+    // embalagem tem linha própria — é o que quem recebe usa pra conferir o
+    // volume sem abrir o sistema.
     qleLinha('Peso bruto', it.pesoBruto || qlePesoBrutoCalculado(it)) +
     qleLinha('Peso da embalagem', qlePesoEmbalagem(it)) +
     qleLinha('Medida da embalagem', medidaDaEmbalagem(embalagemDoItem(it))) +
-    qleLinha('Qtd. embalagem', it.volume) +
+    qleLinha('Qtd. embalagens', it.volume) +
     (disco ? qleLinha('Qtd. jogos', it.qtdJogos) : '') +
     (disco ? qleMedidasDisco(it.medicoes) : qleMedidasPeca(it.medicoes)) +
     (disco && it.espacador !== null && it.espacador !== undefined ? qleLinha('Enviar espaçador', it.espacador ? 'Sim' : 'Não') : '') +
     (it.aprovado !== null && it.aprovado !== undefined ? qleLinha('Aprovado', it.aprovado ? 'Sim' : 'Não') : '') +
     qleConferencias(it.conferencias) +
-    (String(it.obs||'').trim() ? qleFaixa('OBSERVAÇÕES') + '<tr><td colspan="2" style="' + QLE.valor + '">' + escHtml(it.obs).replace(/\n/g,'<br>') + '</td></tr>' : '') +
+    qleFotosDoItem(fotosDoItem) +
+    (String(it.obs||'').trim()
+      ? qleGrupo('OBSERVAÇÕES') + '<tr><td colspan="2" style="' + QLE.valor + '">' +
+        escHtml(it.obs).replace(/\n/g,'<br>') + '</td></tr>'
+      : '');
+
+  const numero = String(i+1).padStart(2,'0');
+  const deQuantas = total > 1 ? ' <span style="font-weight:normal; font-size:10pt;">de ' + String(total).padStart(2,'0') + '</span>' : '';
+  return '<table cellspacing="0" cellpadding="0" style="' + QLE.cartao + '">' +
+    '<tr><td colspan="2" style="' + QLE.capa + '">' +
+      '<div style="' + QLE.capaNum + '">LIBERAÇÃO ' + numero + deQuantas + '</div>' +
+      '<div style="' + QLE.capaTipo + '">' + (disco ? 'Discos' : 'Peças') +
+        (String(it.itemCod||'').trim() ? ' &nbsp;·&nbsp; ' + escHtml(it.itemCod) : '') + '</div>' +
+    '</td></tr>' +
+    corpo +
     '</table>';
 }
 // Os dois valores que o e-mail mostra quando a tela não os guardou: saem do
@@ -15373,46 +15641,103 @@ function qlePesoEmbalagem(it){
 }
 
 function montarEmailLiberacao(itens, cert, quem, fotos){
-  const f = fotos || { anexos: 0, deixadas: [] };
+  const f = fotos || { anexos: 0, deixadas: [], porItem: [] };
+  const porItem = f.porItem || [];
   const linhaFotos = f.anexos
     ? (f.anexos === 1 ? 'Vai 1 foto anexada.' : 'Vão ' + f.anexos + ' fotos anexadas.') +
       ((f.deixadas||[]).length ? ' Outras ' + f.deixadas.length + ' não couberam no e-mail e estão na galeria do pedido.' : '')
     : ((f.deixadas||[]).length ? 'As fotos não couberam no e-mail — estão na galeria do pedido.' : '');
   const d = new Date();
   const quando = d.toLocaleDateString('pt-BR') + ' às ' + d.toLocaleTimeString('pt-BR', { hour:'2-digit', minute:'2-digit' });
-  const corpo = itens.map((it,i)=> qleItemHtml(it, i, itens.length)).join('<div style="height:18px;"></div>');
+
+  // Versão 9.0 — entre um cartão e outro, um vão com um traço no meio. Em
+  // cliente que ignora margem (Outlook), a linha da tabela garante a
+  // separação do mesmo jeito.
+  const separador =
+    '<table cellspacing="0" cellpadding="0" style="width:100%; max-width:620px; border-collapse:collapse;">' +
+    '<tr><td style="' + QLE.vao + '">&nbsp;</td></tr>' +
+    '<tr><td style="' + QLE.traco + '">&nbsp;</td></tr>' +
+    '<tr><td style="' + QLE.vao + '">&nbsp;</td></tr></table>';
+  const corpo = itens.map((it,i)=> qleItemHtml(it, i, itens.length, porItem[i])).join(separador);
+
+  // O cabeçalho é o resumo: quem, quando, certificado e quantas liberações
+  // vêm abaixo. Os detalhes de cada uma ficam nos cartões, nunca aqui.
+  const cab =
+    '<table cellspacing="0" cellpadding="0" style="width:100%; max-width:620px; border-collapse:collapse; background:#09222E;">' +
+    '<tr><td style="padding:16px 18px; font-family:Arial,Helvetica,sans-serif;">' +
+      '<div style="color:#FFFFFF; font-size:15pt; font-weight:bold; letter-spacing:.5px;">' +
+        'PROMETALS <span style="color:#F07A1F;">QUALIDADE</span></div>' +
+      '<div style="color:#AFC0D2; font-size:10.5pt; margin-top:5px;">' +
+        escHtml(quem || 'A Qualidade') + ' liberou ' +
+        (itens.length > 1 ? itens.length + ' itens' : 'um item') + ' em ' + escHtml(quando) + '.</div>' +
+      '<div style="color:#FFFFFF; font-size:11pt; margin-top:9px;">Certificado <b style="color:#F07A1F;">' +
+        escHtml(cert.cert) + '</b></div>' +
+      (linhaFotos ? '<div style="color:#AFC0D2; font-size:10pt; margin-top:6px;">' + escHtml(linhaFotos) + '</div>' : '') +
+    '</td></tr>' +
+    (itens.length > 1
+      ? '<tr><td style="background:#F07A1F; color:#FFFFFF; font-family:Arial,Helvetica,sans-serif; font-size:10pt; font-weight:bold; text-align:center; padding:7px 10px; letter-spacing:.8px;">' +
+        itens.length + ' LIBERAÇÕES NESTE AVISO</td></tr>'
+      : '') +
+    '</table>';
+
   const html =
     '<html><body style="margin:0; padding:18px; background:#F3F5F8;">' +
-    '<div style="font-family:Arial,Helvetica,sans-serif; color:#09222E; font-size:12pt; margin:0 0 14px;">' +
-    '<b>PROMETALS</b> — Qualidade</div>' +
-    '<p style="font-family:Arial,Helvetica,sans-serif; font-size:11pt; color:#333; margin:0 0 16px;">' +
-    escHtml(quem || 'A Qualidade') + ' liberou ' + (itens.length > 1 ? itens.length + ' itens' : 'um item') +
-    ' em ' + escHtml(quando) + '. Certificado <b>' + escHtml(cert.cert) + '</b> criado automaticamente.' +
-    (linhaFotos ? '<br>' + escHtml(linhaFotos) : '') + '</p>' +
+    cab +
+    '<table cellspacing="0" cellpadding="0" style="width:100%; max-width:620px; border-collapse:collapse;">' +
+    '<tr><td style="' + QLE.vao + '">&nbsp;</td></tr></table>' +
     corpo +
-    '<p style="font-family:Arial,Helvetica,sans-serif; font-size:10pt; color:#667; margin:18px 0 0;">' +
+    '<p style="font-family:Arial,Helvetica,sans-serif; font-size:10pt; color:#667; margin:22px 0 0;">' +
     'Enviado pelo Sistema Integrado Prometals ao lançar a liberação.</p>' +
     '</body></html>';
+
+  // A versão em texto segue a MESMA separação: quem lê num cliente que não
+  // mostra HTML tem que conseguir achar a liberação 02 do mesmo jeito.
+  const risco = '='.repeat(52);
+  const blocos = itens.map((it,i)=>{
+    const disco = it.tipo === 'discos';
+    const linhas = [
+      risco,
+      'LIBERAÇÃO ' + String(i+1).padStart(2,'0') + (itens.length > 1 ? ' de ' + String(itens.length).padStart(2,'0') : '') +
+        '  —  ' + (disco ? 'DISCOS' : 'PEÇAS'),
+      risco,
+      '',
+      '[ IDENTIFICAÇÃO DO ITEM ]',
+      '  Cliente .............. ' + (it.cliente||'-'),
+      '  Descrição ............ ' + (it.descricao||'-'),
+      '  Código do item ....... ' + (it.itemCod||'-'),
+      '',
+      '[ PRODUÇÃO ]',
+      '  Quantidade liberada .. ' + (it.qtd||'-'),
+      '  OP ................... ' + (it.op||'-'),
+      '  PV ................... ' + (it.pv||'-'),
+      '',
+      '[ PESO E EMBALAGEM ]',
+    ];
+    if(!disco) linhas.push('  Peso unitário ........ ' + (it.pesoUnit||'-'));
+    linhas.push('  Peso líquido ......... ' + (it.pesoLiq||'-'));
+    linhas.push('  Peso bruto ........... ' + (it.pesoBruto || qlePesoBrutoCalculado(it) || '-'));
+    linhas.push('  Peso da embalagem .... ' + (qlePesoEmbalagem(it) || '-'));
+    const medida = medidaDaEmbalagem(embalagemDoItem(it));
+    if(medida) linhas.push('  Medida da embalagem .. ' + medida);
+    linhas.push('  Qtd. embalagens ...... ' + (it.volume||'-'));
+    if(disco && it.qtdJogos) linhas.push('  Qtd. jogos ........... ' + it.qtdJogos);
+    if((porItem[i]||[]).length){
+      linhas.push('', '[ FOTOS ANEXADAS ]');
+      (porItem[i]||[]).forEach(n=> linhas.push('  · ' + n));
+    }
+    if(String(it.obs||'').trim()) linhas.push('', '[ OBSERVAÇÕES ]', '  ' + String(it.obs).replace(/\n/g, '\n  '));
+    linhas.push('');
+    return linhas.join('\n');
+  });
+
   const texto = [
+    'PROMETALS — QUALIDADE',
     (quem || 'A Qualidade') + ' liberou ' + (itens.length > 1 ? itens.length + ' itens' : 'um item') + ' em ' + quando + '.',
-    'Certificado ' + cert.cert + ' criado automaticamente.',
-  ].concat(linhaFotos ? [linhaFotos] : []).concat([''], itens.map((it,i)=>[
-    (itens.length > 1 ? 'Liberação ' + String(i+1).padStart(2,'0') + ' — ' : '') + (it.tipo === 'discos' ? 'DISCOS' : 'PEÇAS'),
-    'Cliente: ' + (it.cliente||'-'),
-    'Descrição: ' + (it.descricao||'-'),
-    'Item: ' + (it.itemCod||'-'),
-    'Quantidade: ' + (it.qtd||'-'),
-    'OP: ' + (it.op||'-') + '   PV: ' + (it.pv||'-'),
-    (it.tipo === 'discos' ? '' : 'Peso unitário: ' + (it.pesoUnit||'-') + '\n') +
-      'Peso líquido: ' + (it.pesoLiq||'-') + '   bruto: ' + (it.pesoBruto || qlePesoBrutoCalculado(it) || '-'),
-    'Peso da embalagem: ' + (qlePesoEmbalagem(it) || '-') +
-      (medidaDaEmbalagem(embalagemDoItem(it)) ? '   medida: ' + medidaDaEmbalagem(embalagemDoItem(it)) : ''),
-    'Qtd. embalagem: ' + (it.volume||'-'),
-    ''
-  ].join('\n'))).join('\n');
+    'Certificado ' + cert.cert + '.',
+  ].concat(linhaFotos ? [linhaFotos] : []).concat(['', ''], blocos).join('\n');
+
   return { html, texto };
 }
-
 // Manda o aviso. A liberação JÁ ESTÁ GRAVADA quando isto roda: se o e-mail
 // falhar, a liberação não se desfaz — fica registrado o erro e o Comercial
 // continua vendo que a peça foi liberada.
@@ -15469,13 +15794,17 @@ function blobParaBase64(blob){
 // aviso: foto que não baixa ou não cabe fica de fora e o e-mail sai.
 async function anexosDaLiberacao(idsLiberacao){
   const anexos = [], deixadas = [];
-  if(!idsLiberacao || !idsLiberacao.length) return { anexos, deixadas };
+  // Versão 9.0 — quais fotos são de qual liberação. Sem isto, o e-mail dizia
+  // só "vão 6 fotos anexadas" e quem recebia tinha que abrir uma por uma pra
+  // descobrir de que item era cada uma.
+  const porLiberacao = {};
+  if(!idsLiberacao || !idsLiberacao.length) return { anexos, deixadas, porLiberacao };
   let fotos = [];
   try{
     const { data, error } = await sb.from('qualidade_fotos').select('*').in('liberacao_id', idsLiberacao);
     if(error) throw error;
     fotos = data || [];
-  }catch(e){ console.warn('Não consegui listar as fotos da liberação:', e); return { anexos, deixadas }; }
+  }catch(e){ console.warn('Não consegui listar as fotos da liberação:', e); return { anexos, deixadas, porLiberacao }; }
   fotos.sort((a,b)=> String(a.categoria||'').localeCompare(String(b.categoria||'')));
   let total = 0;
   for(const f of fotos){
@@ -15488,14 +15817,15 @@ async function anexosDaLiberacao(idsLiberacao){
       if(total + bytes.length > EMAIL_ANEXOS_TETO){ deixadas.push(f.nome || 'foto'); continue; }
       total += bytes.length;
       const base = String(f.nome || 'foto').replace(/[\\/:*?"<>|]/g, '-').slice(0, 90);
-      anexos.push({ name: /\.(jpe?g|png|webp)$/i.test(base) ? base : base + '.jpg',
-                    contentType: 'image/jpeg', contentBytes: bytes });
+      const nomeAnexo = /\.(jpe?g|png|webp)$/i.test(base) ? base : base + '.jpg';
+      anexos.push({ name: nomeAnexo, contentType: 'image/jpeg', contentBytes: bytes });
+      (porLiberacao[f.liberacao_id] = porLiberacao[f.liberacao_id] || []).push(nomeAnexo);
     }catch(e){
       console.warn('Foto não anexada:', (f && f.nome) || f, e);
       deixadas.push((f && f.nome) || 'foto');
     }
   }
-  return { anexos, deixadas };
+  return { anexos, deixadas, porLiberacao };
 }
 
 async function avisarLiberacaoPorEmail(itens, cert, idsLiberacao){
@@ -15509,8 +15839,11 @@ async function avisarLiberacaoPorEmail(itens, cert, idsLiberacao){
   // entra: ele não acompanha a produção por aqui.
   const cc = juntarEmails([dest.cc, emailsDosVendedoresInternos(itens)], [para]);
   const quem = (currentProfile && currentProfile.nome) || '';
-  const { anexos, deixadas } = await anexosDaLiberacao(idsLiberacao);
-  const { html, texto } = montarEmailLiberacao(itens, cert, quem, { anexos: anexos.length, deixadas });
+  const { anexos, deixadas, porLiberacao } = await anexosDaLiberacao(idsLiberacao);
+  // `itens` e `idsLiberacao` são listas paralelas (mesmo índice, mesma
+  // liberação) — é assim que a foto chega no cartão certo.
+  const porItem = (idsLiberacao||[]).map(id=> (porLiberacao||{})[id] || []);
+  const { html, texto } = montarEmailLiberacao(itens, cert, quem, { anexos: anexos.length, deixadas, porItem });
   const assunto = 'Liberação da Qualidade — ' + (itens[0] && itens[0].pv ? 'PV ' + itens[0].pv + ' · ' : '') +
                   'certificado ' + cert.cert;
   try{
