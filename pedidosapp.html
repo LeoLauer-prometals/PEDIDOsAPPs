@@ -1967,6 +1967,22 @@
   .main thead th{ letter-spacing:.6px; font-size:10.5px; }
   .main tbody tr{ transition:background-color .12s; }
 
+  /* ---- Versão 9.3: peso medido pela Qualidade e o "por quê" do pronto ----
+     Sem id no seletor, igual ao resto deste bloco, pra não vazar no módulo
+     da Qualidade (que usa especificidade de id em #q-raiz). */
+  .aviso-peso-qa{
+    margin:8px 0 0; padding:9px 12px; border-radius:10px;
+    border:1px solid rgba(240,122,31,.45); background:rgba(240,122,31,.08);
+    font-size:12.5px; line-height:1.5;
+  }
+  .aviso-peso-qa strong{ color:var(--accent); }
+  .pf-porque{
+    display:inline-flex; align-items:center; justify-content:center;
+    width:15px; height:15px; margin-left:5px; border-radius:50%;
+    font-size:10px; font-weight:700; cursor:help; vertical-align:middle;
+    border:1px solid var(--border); color:var(--text-muted);
+  }
+
   /* ---- quem não quer movimento ------------------------------------------
      Respeitar isto não é detalhe: tem gente que sente enjoo com animação de
      interface, e o sistema operacional já sabe disso. */
@@ -3474,7 +3490,7 @@
    ═══════════════════════════════════════════════════════════════ */
 // Versão exibida discretamente na barra lateral (ver #brand-version) — só
 // precisa trocar aqui quando lançar uma atualização nova.
-const APP_VERSION = '9.2';
+const APP_VERSION = '9.3';
 const SUPABASE_URL = 'https://chcckzziyrvdyjyxncgv.supabase.co';
 const SUPABASE_ANON_KEY = 'sb_publishable_3DRYi8H-u1HZHpaILRTGFg_rUw4WznA';
 const ANEXOS_BUCKET = 'anexos-pedidos';
@@ -5804,6 +5820,12 @@ function mapPedidoRow(row){
       // gatilho do banco (migracao_8_6.sql), nunca escrito pela tela. Em
       // banco sem a migração chega undefined e o app segue como antes.
       liberadoQtd: it.liberado_qtd, liberadoEm: it.liberado_em,
+      // Versão 9.3 — o peso unitário que a Qualidade MEDIU na liberação.
+      // Escrito pelo gatilho do banco (migracao_9_3.sql), nunca pela tela.
+      // Quando o item ainda não tinha nota, o próprio gatilho já trocou
+      // `peso` por este valor; quando já tinha, os dois chegam diferentes e
+      // a tela mostra o aviso pra alguém do Comercial decidir.
+      pesoQualidade: it.peso_qualidade, pesoQualidadeEm: it.peso_qualidade_em,
       // Engenharia por item (Atualização 3.7) — parafusos migrou de "pedido"
       // pra cá; disco_* é a foto do disco cadastrado usado (ou digitado
       // manualmente) neste item específico. "Furação" foi removido (era
@@ -9118,6 +9140,7 @@ function openDetail(id){
         ${picDado('Entrega', it.dataEntrega ? formatarDataBR(it.dataEntrega) : '')}
       </div>
       ${linhaEngenhariaItem(it)}
+      ${avisoPesoQualidade(p, it, i)}
       <div class="pic-footer">
         ${podeMarcarPronto ? `
           <label style="display:flex; align-items:center; gap:4px; cursor:pointer; margin:0; font-weight:600;">
@@ -11639,6 +11662,38 @@ function qtdProntaParaFaturar(p, it){
   if(lib) return Math.max(0, Math.min(aberta, lib.qtd - faturada));
   return it.pronto ? aberta : 0;
 }
+// Versão 9.3 — POR QUE este item continua em "Itens prontos".
+//
+// O usuário faturou um item e ele não saiu da lista. Não era defeito: a
+// Qualidade tinha liberado 43 peças e a nota levou 35, então 8 peças
+// aprovadas seguiam na prateleira esperando a próxima nota — exatamente o
+// que a 9.1 passou a mostrar. O problema era outro: a tela mostrava o "8"
+// sem dizer de onde ele saía, e número sem conta atrás parece erro.
+//
+// Esta função devolve a conta em uma frase, pra viajar como `title` no
+// número e no chip. Quem olhar a tela de novo consegue se responder sozinho.
+function explicaProntoParaFaturar(p, it){
+  const pronta = qtdProntaParaFaturar(p, it);
+  if(pronta <= 0.0001) return '';
+  const n = (x)=> String(Math.round(x * 1000) / 1000).replace('.', ',');
+  const total = numQtd(it.quantidade);
+  const faturada = Math.min(total, quantidadeFaturadaItem(p, it));
+  const lib = liberacaoDoItem(it);
+  if(lib){
+    if(faturada > 0.0001){
+      return 'A Qualidade liberou ' + n(lib.qtd) + ' de ' + n(total) + '. Dessas, ' + n(faturada) +
+             ' já entraram em nota, então sobram ' + n(pronta) + ' aprovadas esperando a próxima. ' +
+             'Para o item sair daqui, ou a nota cobre as ' + n(pronta) + ' que faltam, ou a liberação estava maior do que a peça pronta.';
+    }
+    return 'A Qualidade liberou ' + n(lib.qtd) + ' de ' + n(total) + ' e nada foi faturado ainda.';
+  }
+  if(faturada > 0.0001){
+    return 'Item marcado como pronto na mão (sem liberação da Qualidade). De ' + n(total) + ', ' +
+           n(faturada) + ' já foram faturadas e ' + n(pronta) + ' seguem em aberto. ' +
+           'Desmarcar "pronto" no item tira ele desta lista.';
+  }
+  return 'Item marcado como pronto na mão (sem liberação da Qualidade): as ' + n(pronta) + ' esperam nota.';
+}
 function situacaoItem(p, it){
   if(p.cancelado) return 'Cancelado';
   const total = numQtd(it.quantidade);
@@ -11738,8 +11793,83 @@ function prontoChip(p, it){
   const pronta = qtdProntaParaFaturar(p, it);
   if(pronta <= 0.0001) return '';
   const n = Math.round(pronta * 1000) / 1000;
-  return `<span class="chip parcial" title="A Qualidade já liberou estas ${n} — podem entrar na próxima nota.">${n} liberada${n === 1 ? '' : 's'} p/ faturar</span>`;
+  return `<span class="chip parcial" title="${escHtml(explicaProntoParaFaturar(p, it))}">${n} liberada${n === 1 ? '' : 's'} p/ faturar</span>`;
 }
+// ═══════════════════════════════════════════════════════════════════
+// VERSÃO 9.3 — O PESO QUE A QUALIDADE MEDIU
+//
+// Em venda de "Peças (terceiros)" o item costuma ser precificado por KG, e
+// o peso que o Comercial digita é uma estimativa: quem pesa a peça é a
+// Qualidade, na hora de liberar. O gatilho do banco (migracao_9_3.sql)
+// guarda o medido em `peso_qualidade` e, quando o item ainda não tem nota
+// nenhuma, já troca o peso e refaz o valor sozinho — ninguém precisa saber
+// que isso aconteceu.
+//
+// O aviso abaixo é o OUTRO caso: item que já tem nota. Aí o banco não mexe
+// em nada, porque mudar o peso muda o valor previsto de um pedido que já
+// está sendo faturado, e isso é decisão comercial, não de inspeção. As
+// notas já emitidas nunca mudam: cada uma guarda o próprio valor em
+// `nota_itens`. O que muda é o que a PRÓXIMA nota vai herdar.
+// ═══════════════════════════════════════════════════════════════════
+function pesoQualidadeDivergente(it){
+  if(!it || !it.pesoQualidade) return null;
+  const medido = parseFloat(String(it.pesoQualidade).replace(',','.'));
+  if(!Number.isFinite(medido) || medido <= 0) return null;
+  const atual = parseFloat(String(it.peso==null?'':it.peso).replace(',','.'));
+  if(Number.isFinite(atual) && Math.abs(atual - medido) < 0.001) return null;
+  return { medido, atual: Number.isFinite(atual) ? atual : null };
+}
+function avisoPesoQualidade(p, it, i){
+  const d = pesoQualidadeDivergente(it);
+  if(!d || p.cancelado) return '';
+  const kg = parseValor(it.valorKgUnit);
+  const qtd = numQtd(it.quantidade);
+  const porKg = !!(it.valorKgUnit && kg > 0 && qtd > 0);
+  const novoValor = porKg ? d.medido * kg * qtd : null;
+  const partes = ['A Qualidade pesou <strong>' + escHtml(String(it.pesoQualidade)) + ' kg</strong> por peça' +
+                  (d.atual != null ? ' — o pedido está com ' + escHtml(String(it.peso)) + ' kg.' : ' e o item está sem peso.')];
+  if(porKg){
+    partes.push('Aplicar deixa o total previsto em <strong>' + formatBRL(novoValor) + '</strong> (hoje ' +
+                formatBRL(parseValor(it.valorSemIPI)) + '). As notas já emitidas não mudam.');
+  }else{
+    partes.push('Este item não é precificado por KG, então só o peso muda — o valor fica como está.');
+  }
+  const botao = podeEditarValor()
+    ? `<button class="btn small" style="margin-top:6px;" onclick="aplicarPesoQualidadeItem('${jsAttr(p.id)}', ${i})">Aplicar o peso medido</button>`
+    : '<div class="detail-sub" style="margin-top:6px;">Só quem pode alterar valor aplica esse peso.</div>';
+  return '<div class="aviso-peso-qa">' + partes.join(' ') + botao + '</div>';
+}
+async function aplicarPesoQualidadeItem(id, idx){
+  const p = pedidos.find(x=>x.id===id);
+  if(!p) return;
+  const item = (p.itens||[])[idx];
+  const d = item && pesoQualidadeDivergente(item);
+  if(!d){ showToast('Esse item já está com o peso da Qualidade.'); return; }
+  if(!podeEditarValor()){ showToast('Você não tem permissão para alterar o valor deste item.'); return; }
+  const kg = parseValor(item.valorKgUnit);
+  const qtd = numQtd(item.quantidade);
+  const porKg = !!(item.valorKgUnit && kg > 0 && qtd > 0);
+  const novoValor = porKg ? Math.round(d.medido * kg * qtd * 100) / 100 : null;
+  const valorAntes = parseValor(item.valorSemIPI);
+  const aviso = 'Peso do item ' + (item.codigo||'-') + ': de ' + (item.peso||'(vazio)') + ' kg para ' +
+    item.pesoQualidade + ' kg.' +
+    (porKg ? ' O total previsto passa de ' + formatBRL(valorAntes) + ' para ' + formatBRL(novoValor) +
+             '. As notas já emitidas continuam com o valor que tinham.' : '');
+  confirmarAcao(aviso, async ()=>{
+    const payload = { peso: item.pesoQualidade };
+    if(porKg) payload.valor_sem_ipi = novoValor;
+    const { error } = await sb.from('itens').update(payload).eq('id', item.dbId);
+    if(error){ mostrarErroSupabase('Erro ao aplicar o peso da Qualidade', error); return; }
+    registrarHistorico(p.dbId, 'Peso do item "' + (item.codigo||'-') + '" ajustado para o medido pela Qualidade: ' +
+      (item.peso||'(vazio)') + ' kg para ' + item.pesoQualidade + ' kg' +
+      (porKg ? ' (total previsto ' + formatBRL(valorAntes) + ' para ' + formatBRL(novoValor) + ')' : '') + '.');
+    await refetchPedido(p.dbId);
+    openDetail(id);
+    render();
+    showToast('Peso aplicado.');
+  }, { textoSim:'Aplicar', textoNao:'Cancelar' });
+}
+
 // Nota/documento que efetivamente cobriu esse item — usado nos relatórios
 // de Saídas. Mesmo pacote calculado por `pacoteQueCobreItem`, então já
 // respeita a alocação por posição quando o código se repete no pedido.
@@ -12394,6 +12524,7 @@ function linhasItensProntos(){
         quantidade: it.quantidade||'-', quantidadePronta: pronta,
         quantidadeFaturada: quantidadeFaturadaItem(p, it),
         situacao: situacaoItem(p, it),
+        porQue: explicaProntoParaFaturar(p, it),
         vendedor: p.vendedor||'-', dataEntrada: p.dataEntrada||'',
         dataEntrega: it.dataEntrega||'', dataPronto: it.dataPronto||'', pvInterno: p.proposta||'',
         item: it   // Versão 8.7: o card do Painel precisa saber se veio da Qualidade
@@ -12437,7 +12568,7 @@ function renderItensProntos(){
       <td>${l.codigo||'-'}</td>
       <td>${l.descricao||'-'}</td>
       <td>${l.quantidade}</td>
-      <td><strong>${Math.round(l.quantidadePronta*1000)/1000}</strong></td>
+      <td title="${escHtml(l.porQue||'')}"><strong>${Math.round(l.quantidadePronta*1000)/1000}</strong> <span class="pf-porque" title="${escHtml(l.porQue||'')}">?</span></td>
       <td>${l.vendedor}</td>
       <td>${l.dataEntrada?formatarDataBR(l.dataEntrada):'-'}</td>
       <td>${l.dataEntrega?formatarDataBR(l.dataEntrega):'-'}</td>
