@@ -10,10 +10,9 @@
 // (CACHE_VERSION). Isso força os celulares que já têm o app instalado a
 // descartar a versão antiga guardada e buscar a nova. Sem isso, o celular
 // pode continuar mostrando uma versão desatualizada do app por um tempo.
-// v3 — Versão 9.3 do app (09/12/2026). Subiu junto com a repaginação, a
-// mudança de status por quantidade, o e-mail novo de liberação e o peso
-// medido pela Qualidade.
-const CACHE_VERSION = 'v3';
+// v4 — Versão 9.4 do app (11/12/2026). Ícones na barra, menu de páginas no
+// ícone e atualização automática da tela (tempo real).
+const CACHE_VERSION = 'v4';
 const CACHE_NAME = 'pedidos-prometals-' + CACHE_VERSION;
 
 const ARQUIVOS_DO_APP = [

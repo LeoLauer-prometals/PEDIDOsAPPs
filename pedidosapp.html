@@ -1967,6 +1967,75 @@
   .main thead th{ letter-spacing:.6px; font-size:10.5px; }
   .main tbody tr{ transition:background-color .12s; }
 
+  /* ═══════════════════════════════════════════════════════════
+     VERSÃO 9.4 — ÍCONES NA BARRA E O MENU DE PÁGINAS
+
+     Pedido do usuário: "gosto do layout, mas gostaria de dar uma enfeitada
+     [...] queria que tivesse ícones", com print da barra do NW Corporativo
+     (ícone em cima, rótulo embaixo). É o que está aqui: no desktop a barra
+     vira uma fita de ícone+rótulo; no celular (gaveta) o ícone fica à
+     esquerda do texto, que é o que cabe lá.
+
+     Aditivo e sem id, como o bloco da 8.9 — o módulo de Qualidade
+     (#q-raiz, especificidade de id) não é tocado por nada daqui.
+     ═══════════════════════════════════════════════════════════ */
+  .navitem{ position:relative; justify-content:flex-start; gap:10px; }
+  /* os <span> de contagem (e os vazios) nunca aparecem: eram herança da
+     barra antiga e, num flex de 3 filhos, só roubavam espaço */
+  .navitem > span:not(.ico):not(.navrot){ display:none; }
+  .navico{ width:19px; height:19px; opacity:.9; }
+  .navitem.active .navico{ opacity:1; }
+  .navrot{ white-space:nowrap; }
+
+  @media (min-width: 861px){
+    .navitem{
+      flex-direction:column; gap:4px; justify-content:center;
+      padding:7px 12px 6px; text-align:center; line-height:1.25;
+    }
+    @media (min-width: 1500px){ .navitem{ padding:7px 16px 6px; } }
+    .navico{ width:21px; height:21px; }
+    .navrot{ font-size:11.5px; letter-spacing:.2px; }
+    @media (min-width: 1500px){ .navrot{ font-size:12.2px; } }
+  }
+
+  /* ---- a listinha de páginas ---- */
+  .navmenu{
+    position:absolute; top:calc(100% + 6px); left:0; z-index:60; min-width:208px;
+    background:var(--bg2); border:1px solid var(--border); border-radius:12px;
+    box-shadow:0 14px 34px rgba(0,0,0,.34); padding:6px; text-align:left;
+    animation:navmenu-entra .14s ease-out;
+  }
+  @keyframes navmenu-entra{ from{ opacity:0; transform:translateY(-4px); } to{ opacity:1; transform:none; } }
+  .navmenu-item{
+    display:flex; align-items:center; gap:10px; width:100%;
+    background:transparent; border:none; border-radius:9px; cursor:pointer;
+    padding:9px 11px; font-size:13px; font-weight:600; color:var(--text);
+    text-align:left; letter-spacing:0;
+  }
+  .navmenu-item:hover{ background:var(--accent-soft); color:var(--accent); }
+  .navmenu-item .ico{ width:17px; height:17px; opacity:.85; }
+  .navitem.menu-aberto{ color:var(--sidebar-text); }
+  /* no celular a listinha não é usada (ver layoutDeGaveta no JS): a gaveta
+     fecha ao navegar e as pílulas da pasta já aparecem no topo do conteúdo */
+  @media (max-width: 860px){ .navmenu{ display:none; } }
+
+  /* ---- a pílula "há novidades" (Versão 9.4) ---- */
+  .pilula-novidades{
+    position:fixed; right:18px; bottom:48px; z-index:70;
+    display:inline-flex; align-items:center; gap:9px;
+    padding:11px 17px; border-radius:999px; cursor:pointer;
+    background:var(--accent); color:#fff; border:none;
+    font-size:13px; font-weight:700; letter-spacing:.2px;
+    box-shadow:0 10px 28px rgba(0,0,0,.4);
+    animation:pilula-entra .22s ease-out;
+  }
+  .pilula-novidades .ico{ width:16px; height:16px; }
+  .pilula-novidades:hover{ filter:brightness(1.08); }
+  @keyframes pilula-entra{ from{ opacity:0; transform:translateY(10px); } to{ opacity:1; transform:none; } }
+  @media (prefers-reduced-motion: reduce){
+    .pilula-novidades, .navmenu{ animation:none; }
+  }
+
   /* ---- Versão 9.3: peso medido pela Qualidade e o "por quê" do pronto ----
      Sem id no seletor, igual ao resto deste bloco, pra não vazar no módulo
      da Qualidade (que usa especificidade de id em #q-raiz). */
@@ -2076,23 +2145,23 @@
          trocam de página (mesmo padrão do DISCOS/FUNDIDOS que já existia).
          A barra caiu de 13 itens pra 8. -->
     <div class="navgroup-label">Dia a dia</div>
-    <div class="navitem" data-tab="vendas">Formulário <span></span></div>
-    <div class="navitem active" data-tab="painel">Painel <span class="count" id="count-painel">0</span></div>
-    <div class="navitem" data-tab="pedidos-grupo">Pedidos <span class="count" id="count-pedidos">0</span><span class="count" id="count-semnota">0</span><span class="count" id="count-saidas">0</span><span class="count" id="count-saidas-semnota">0</span><span class="count" id="count-itens-prontos">0</span><span class="count" id="count-cancelados">0</span></div>
-    <div class="navitem" data-tab="engenharia">Engenharia <span></span></div>
+    <div class="navitem" data-tab="vendas"><span class="ico navico" data-icone="formulario"></span><span class="navrot">Formulário</span><span></span></div>
+    <div class="navitem active" data-tab="painel"><span class="ico navico" data-icone="painel"></span><span class="navrot">Painel</span><span class="count" id="count-painel">0</span></div>
+    <div class="navitem" data-tab="pedidos-grupo"><span class="ico navico" data-icone="carteira"></span><span class="navrot">Pedidos</span><span class="count" id="count-pedidos">0</span><span class="count" id="count-semnota">0</span><span class="count" id="count-saidas">0</span><span class="count" id="count-saidas-semnota">0</span><span class="count" id="count-itens-prontos">0</span><span class="count" id="count-cancelados">0</span></div>
+    <div class="navitem" data-tab="engenharia"><span class="ico navico" data-icone="engenharia"></span><span class="navrot">Engenharia</span><span></span></div>
 
     <div class="navgroup-label">Cadastros</div>
-    <div class="navitem" data-tab="cadastros-clientes">Cadastros <span></span></div>
+    <div class="navitem" data-tab="cadastros-clientes"><span class="ico navico" data-icone="pessoas"></span><span class="navrot">Cadastros</span><span></span></div>
 
     <div class="navgroup-label">Qualidade</div>
-    <div class="navitem" data-tab="qualidade">Qualidade <span class="count" id="count-qualidade">0</span></div>
+    <div class="navitem" data-tab="qualidade"><span class="ico navico" data-icone="escudo"></span><span class="navrot">Qualidade</span><span class="count" id="count-qualidade">0</span></div>
 
     <div class="navgroup-label">Consultas</div>
-    <div class="navitem" data-tab="relatorios">Relatórios <span></span></div>
-    <div class="navitem" data-tab="galeria">Galeria <span class="count" id="count-galeria">0</span></div>
+    <div class="navitem" data-tab="relatorios"><span class="ico navico" data-icone="grafico"></span><span class="navrot">Relatórios</span><span></span></div>
+    <div class="navitem" data-tab="galeria"><span class="ico navico" data-icone="imagem"></span><span class="navrot">Galeria</span><span class="count" id="count-galeria">0</span></div>
 
     <div class="navgroup-label">Minha conta</div>
-    <div class="navitem" data-tab="configuracoes">Configurações <span></span></div>
+    <div class="navitem" data-tab="configuracoes"><span class="ico navico" data-icone="engrenagem"></span><span class="navrot">Configurações</span><span></span></div>
   </div>
 
   <div class="main">
@@ -3490,7 +3559,7 @@
    ═══════════════════════════════════════════════════════════════ */
 // Versão exibida discretamente na barra lateral (ver #brand-version) — só
 // precisa trocar aqui quando lançar uma atualização nova.
-const APP_VERSION = '9.3';
+const APP_VERSION = '9.4';
 const SUPABASE_URL = 'https://chcckzziyrvdyjyxncgv.supabase.co';
 const SUPABASE_ANON_KEY = 'sb_publishable_3DRYi8H-u1HZHpaILRTGFg_rUw4WznA';
 const ANEXOS_BUCKET = 'anexos-pedidos';
@@ -3913,6 +3982,9 @@ async function iniciarSessao(user){
     // cada busca) do que deixar a pessoa presa na tela de carregamento.
     if(loadingEl) loadingEl.classList.remove('show');
     document.getElementById('shell').classList.remove('shell-hidden');
+    // Versão 9.4: a partir daqui a tela se mantém sozinha
+    ligarTempoReal();
+    reprogramarRelogioSync();
   }
 }
 // ════════════════════════════════════════════════════════════════════════
@@ -5954,6 +6026,182 @@ async function atualizarDados(){
   }
 }
 
+// ═══════════════════════════════════════════════════════════
+// VERSÃO 9.4 — A TELA SE ATUALIZA SOZINHA
+//
+// Pedido do usuário: "estamos tendo dificuldade com a atualização da
+// página — quando chega uma liberação ou pedido novo eu tenho que dar F5,
+// tem como ser automático?".
+//
+// Por que o F5 era necessário: o app carrega `pedidos` uma vez, no login, e
+// só busca de novo quando alguém clica em "Atualizar". O módulo de
+// Qualidade já tinha tempo real desde a 8.0 (qLigarRealtime), mas ele só
+// alimenta as telas da Qualidade — uma liberação que mexe no item de um
+// pedido não chegava em lugar nenhum do Comercial.
+//
+// Três camadas, da mais rápida pra mais burra, porque nenhuma delas é
+// confiável sozinha:
+//
+//   1. TEMPO REAL (Supabase Realtime). Chega em menos de um segundo.
+//      Depende de as tabelas estarem na publicação `supabase_realtime` —
+//      ver migracao_9_4.sql. Se não estiverem, o canal conecta e nunca
+//      recebe nada, que é exatamente o sintoma que o usuário descreveu.
+//   2. VOLTAR PRA ABA. Quem deixou o app aberto num monitor e voltou nele
+//      recebe uma busca na hora. Barato e pega a maioria dos casos.
+//   3. RELÓGIO DE SEGURANÇA. A cada 2 min quando o tempo real NÃO está
+//      conectado; a cada 10 min quando está (pra cobrir evento perdido).
+//
+// A REGRA QUE NÃO PODE SER QUEBRADA: nunca atropelar quem está digitando.
+// Se a pessoa está montando uma nota, editando um item ou preenchendo o
+// Formulário, a busca acontece mas o redesenho NÃO — aparece uma pílula
+// "há novidades" no canto, e quem decide a hora é ela.
+// ═══════════════════════════════════════════════════════════
+const TEMPO_REAL_TABELAS = [
+  'pedidos', 'itens', 'notas', 'nota_itens',
+  'documentos_sem_nota', 'documento_itens',
+  'qualidade_liberacoes',   // liberação da Qualidade muda o status do item
+  'galeria_midias',
+];
+let canalComercial = null;
+let tempoRealConectado = false;
+let syncTimer = null;
+let syncRodando = false;
+let novidadesSeguram = false;   // houve mudança, mas a tela estava ocupada
+let relogioSync = null;
+
+// A pessoa está no meio de alguma coisa que um redesenho destruiria?
+function telaOcupada(){
+  if(typeof itemPedidoEditandoIdx !== 'undefined' && itemPedidoEditandoIdx != null) return true;
+  if(typeof notaEditandoIdx !== 'undefined' && notaEditandoIdx != null) return true;
+  if(typeof notaItensAtual !== 'undefined' && notaItensAtual.length) return true;
+  if(typeof itensDocSemNotaAtual !== 'undefined' && itensDocSemNotaAtual.length) return true;
+  if(typeof qlEdicao !== 'undefined' && qlEdicao) return true;
+  if(abaAtual === 'vendas' && formularioEmUso()) return true;
+  // Caixa de confirmação: o elemento existe sempre no DOM e só ganha
+  // `.show` quando está na tela. Perguntar pela classe sem o `.show` fazia
+  // telaOcupada() devolver SEMPRE true — e aí a atualização automática não
+  // rodava nunca, que é justamente o bug que esta versão veio consertar.
+  const confirmacao = document.getElementById('confirm-overlay');
+  if(confirmacao && confirmacao.classList.contains('show')) return true;
+  return false;
+}
+// O Formulário de pedido tem algo digitado que se perderia?
+function formularioEmUso(){
+  if(typeof itensFormulario !== 'undefined' && itensFormulario && itensFormulario.length) return true;
+  const campos = ['f-nomecliente','f-cnpj','f-ordemcompra','f-proposta','f-obs',
+                  'f-item-codigo','f-item-descricao','f-item-qtd'];
+  return campos.some(id=>{
+    const el = document.getElementById(id);
+    return el && String(el.value||'').trim() !== '';
+  });
+}
+
+// Busca os dados e redesenha. Sem toast, sem botão piscando: é pra passar
+// despercebido. Devolve false se decidiu não redesenhar agora.
+async function sincronizarSilencioso(){
+  if(syncRodando) return false;
+  if(telaOcupada()){ marcarNovidades(true); return false; }
+  syncRodando = true;
+  try{
+    aplicarPedidosCarregados(await fetchPedidos());
+    galeriaMidias = await fetchGaleria();
+    galeriaPastas = await fetchGaleriaPastas();
+    await recarregarCadastros();
+    buildMonthOptions();
+    initFiltroVendedorRelatorios();
+    mudarRelatorio();
+    render();
+    if(document.getElementById('tab-cadastros-clientes')) renderCadastroClientes();
+    if(document.getElementById('tab-cadastros-discos')) renderCadastroDiscos();
+    if(document.getElementById('tab-cadastros-representantes')) renderCadastroRepresentantes();
+    // detalhe aberto: redesenha com os dados novos, na mesma aba interna
+    const overlay = document.getElementById('overlay');
+    if(overlay && overlay.style.display === 'flex' && abaDetalhePedidoId){
+      if(pedidos.some(p=> p.id === abaDetalhePedidoId)) openDetail(abaDetalhePedidoId);
+    }
+    marcarSincronizacao();
+    aplicarIcones();
+    marcarNovidades(false);
+    return true;
+  }catch(err){
+    console.warn('Atualização automática falhou (segue com os dados atuais):', err);
+    return false;
+  }finally{
+    syncRodando = false;
+  }
+}
+
+// Junta uma rajada de mudanças numa busca só: salvar uma nota com 8 itens
+// dispara 9 eventos, e nem por isso o app vai buscar tudo 9 vezes.
+function agendarSync(atraso){
+  clearTimeout(syncTimer);
+  syncTimer = setTimeout(()=> { sincronizarSilencioso(); }, atraso == null ? 1200 : atraso);
+}
+
+// A pílula "há novidades" — só aparece quando a tela está ocupada.
+function marcarNovidades(tem){
+  novidadesSeguram = !!tem;
+  let p = document.getElementById('pilula-novidades');
+  if(!tem){ if(p) p.remove(); return; }
+  if(p) return;
+  p = document.createElement('button');
+  p.id = 'pilula-novidades';
+  p.type = 'button';
+  p.className = 'pilula-novidades';
+  p.innerHTML = '<span class="ico" data-icone="sino"></span><span>Há novidades — atualizar</span>';
+  p.title = 'Alguém mexeu em pedidos, notas ou liberações enquanto você estava preenchendo algo. Clique quando quiser carregar.';
+  p.addEventListener('click', async ()=>{
+    // aqui é a pessoa pedindo: se ainda estiver no meio de algo, avisa em
+    // vez de apagar o que ela digitou
+    if(telaOcupada()){
+      showToast('Termine ou cancele o que está preenchendo e clique de novo — não vou apagar o que você digitou.', 6000);
+      return;
+    }
+    await sincronizarSilencioso();
+    showToast('Atualizado.');
+  });
+  document.body.appendChild(p);
+  aplicarIcones(p);
+}
+
+function ligarTempoReal(){
+  if(canalComercial) return;
+  try{
+    canalComercial = sb.channel('comercial-tempo-real');
+    TEMPO_REAL_TABELAS.forEach(tabela=>{
+      canalComercial.on('postgres_changes', { event:'*', schema:'public', table:tabela }, ()=> agendarSync());
+    });
+    canalComercial.subscribe((estado)=>{
+      tempoRealConectado = (estado === 'SUBSCRIBED');
+      atualizarStatusbar();
+      reprogramarRelogioSync();
+      // reconectou depois de uma queda: pode ter perdido evento
+      if(tempoRealConectado) agendarSync(400);
+    });
+  }catch(e){
+    console.warn('Tempo real indisponível — o app segue com o relógio de segurança.', e);
+    tempoRealConectado = false;
+    reprogramarRelogioSync();
+  }
+}
+
+// Camada 3: o relógio. Rápido quando o tempo real está fora do ar, lento
+// quando está no ar (só pra cobrir evento perdido).
+function reprogramarRelogioSync(){
+  clearInterval(relogioSync);
+  const minutos = tempoRealConectado ? 10 : 2;
+  relogioSync = setInterval(()=>{
+    if(document.hidden) return;              // aba em segundo plano não gasta rede
+    if(navigator.onLine === false) return;
+    sincronizarSilencioso();
+  }, minutos * 60000);
+}
+
+// Camada 2: voltar pra aba / recuperar a internet
+document.addEventListener('visibilitychange', ()=>{ if(!document.hidden) agendarSync(300); });
+window.addEventListener('online', ()=>{ atualizarStatusbar(); agendarSync(600); });
+window.addEventListener('offline', ()=> atualizarStatusbar());
+
 // ---- galeria de mídias (fotos/desenhos/OCs já salvos, organizados em pastas) ----
 let galeriaMidias = [];
 let galeriaPastas = [];
@@ -6674,7 +6922,19 @@ const ICONES = {
   sol: '<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/>',
   lua: '<path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/>',
   sair: '<path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" x2="9" y1="12" y2="12"/>',
-  atualizar: '<path d="M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8"/><path d="M21 3v5h-5"/><path d="M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16"/><path d="M8 16H3v5"/>'
+  atualizar: '<path d="M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8"/><path d="M21 3v5h-5"/><path d="M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16"/><path d="M8 16H3v5"/>',
+  // --- Versão 9.4: os ícones da barra de navegação --------------------------
+  formulario: '<path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"/><path d="M14 2v5h5"/><path d="M12 11v6"/><path d="M9 14h6"/>',
+  painel: '<rect width="7" height="9" x="3" y="3" rx="1"/><rect width="7" height="5" x="14" y="3" rx="1"/><rect width="7" height="9" x="14" y="12" rx="1"/><rect width="7" height="5" x="3" y="16" rx="1"/>',
+  engenharia: '<circle cx="12" cy="5" r="2"/><path d="M12 7v3"/><path d="m5 21 6-11"/><path d="m19 21-6-11"/><path d="M7.5 16h9"/>',
+  pessoas: '<path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/>',
+  escudo: '<path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1Z"/><path d="m9 12 2 2 4-4"/>',
+  imagem: '<rect width="18" height="18" x="3" y="3" rx="2"/><circle cx="9" cy="9" r="2"/><path d="m21 15-3.09-3.09a2 2 0 0 0-2.82 0L6 21"/>',
+  engrenagem: '<path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2Z"/><circle cx="12" cy="12" r="3"/>',
+  lista: '<path d="M8 6h13M8 12h13M8 18h13"/><path d="M3 6h.01M3 12h.01M3 18h.01"/>',
+  xcirculo: '<circle cx="12" cy="12" r="10"/><path d="m15 9-6 6"/><path d="m9 9 6 6"/>',
+  certificado: '<circle cx="12" cy="8" r="6"/><path d="m15.5 13.5 1.5 8.5-5-3-5 3 1.5-8.5"/>',
+  sino: '<path d="M10.268 21a2 2 0 0 0 3.464 0"/><path d="M3.262 15.326A1 1 0 0 0 4 17h16a1 1 0 0 0 .74-1.673C19.41 13.956 18 12.499 18 8A6 6 0 0 0 6 8c0 4.499-1.411 5.956-2.738 7.326"/>'
 };
 function icone(nome){
   const corpo = ICONES[nome];
@@ -6892,7 +7152,13 @@ function atualizarStatusbar(){
   const conexao = document.getElementById('status-conexao');
   const online = navigator.onLine !== false;
   if(ponto) ponto.style.background = online ? 'var(--ok)' : 'var(--erro)';
-  if(conexao) conexao.textContent = online ? 'Conectado' : 'Sem conexão';
+  // Versão 9.4: dizer COMO a tela está se atualizando. Se aparecer
+  // "atualiza a cada 2 min", o tempo real não está no ar — quase sempre
+  // porque as tabelas não entraram na publicação (ver migracao_9_4.sql).
+  if(conexao){
+    conexao.textContent = !online ? 'Sem conexão'
+      : (tempoRealConectado ? 'Conectado · tempo real' : 'Conectado · atualiza a cada 2 min');
+  }
 }
 window.addEventListener('online', atualizarStatusbar);
 window.addEventListener('offline', atualizarStatusbar);
@@ -6923,9 +7189,118 @@ atualizarStatusbar();
 setInterval(atualizarRelogio, 30000);
 document.getElementById('brand-version').textContent = 'Versão ' + APP_VERSION;
 
+// ═══════════════════════════════════════════════════════════
+// VERSÃO 9.4 — MENU DE PÁGINAS NO ÍCONE DA BARRA
+//
+// Pedido do usuário: "ao clicar no ícone, aparecesse as opções que aparecem
+// na aba — em pedido tem saídas, itens prontos e cancelados; em qualidade
+// tem liberações e certificados; cadastros com clientes, itens e
+// representantes".
+//
+// O que isso resolve: as páginas de dentro de uma pasta só existiam nas
+// pílulas DEPOIS de entrar na pasta. Pra sair de "Galeria" e chegar em
+// "Itens prontos" eram dois cliques e uma tela intermediária. Agora a lista
+// mora no próprio item da barra.
+//
+// Decisão de comportamento: clicar no item CONTINUA abrindo a página
+// principal da pasta (ninguém perde o caminho que já conhece) e, além
+// disso, abre a listinha. Quem só queria a fila de pedidos já está nela; quem
+// queria "Cancelados" tem o atalho na frente, sem passar por lugar nenhum.
+//
+// A lista não é uma segunda fonte de verdade: ela é montada a partir de
+// GRUPOS_ABA (mesma estrutura que desenha as pílulas) e passa por
+// podeAbrirAba(), então uma conta que não enxerga "Representantes" também
+// não vê a linha aqui.
+// ═══════════════════════════════════════════════════════════
+const ICONE_DA_PAGINA = {
+  'pedidos-grupo':'lista', 'saidas-grupo':'caminhao', 'itens-prontos':'check',
+  'cancelados':'xcirculo', 'cadastros-clientes':'pessoas', 'cadastros-discos':'caixa',
+  'cadastros-representantes':'carteira',
+};
+// Páginas da Qualidade: não estão em GRUPOS_ABA porque são áreas DENTRO da
+// aba (abrirAreaQualidade), não abas do app. Entram aqui na mão.
+function paginasDoMenu(tab){
+  const grupo = Object.keys(GRUPOS_ABA).find(g=> GRUPOS_ABA[g].navTab === tab);
+  if(grupo){
+    return GRUPOS_ABA[grupo].itens
+      .filter(i=> podeAbrirAba(i.tab))
+      .map(i=> ({ rotulo:i.rotulo, icone:ICONE_DA_PAGINA[i.tab] || 'seta', tab:i.tab }));
+  }
+  if(tab === 'qualidade' && podeVerQualidade()){
+    const lista = [{ rotulo:'Liberações', icone:'check', tab:'qualidade', area:'liberacao' }];
+    if(podeVerCertificadosQualidade()){
+      lista.push({ rotulo:'Certificados', icone:'certificado', tab:'qualidade', area:'certificados' });
+    }
+    return lista.length > 1 ? lista : [];
+  }
+  return [];
+}
+let menuNavAberto = null;
+function fecharMenuNav(){
+  if(!menuNavAberto) return;
+  const el = document.querySelector('.navitem[data-tab="' + menuNavAberto + '"]');
+  if(el){ el.classList.remove('menu-aberto'); el.setAttribute('aria-expanded','false'); }
+  const m = document.getElementById('navmenu');
+  if(m) m.remove();
+  menuNavAberto = null;
+}
+function abrirMenuNav(tab){
+  // Fecha ANTES de decidir se há o que abrir. Se a saída por "não tem
+  // páginas" viesse primeiro, ir de Pedidos (com menu aberto) pra Galeria
+  // deixava a listinha de Pedidos flutuando na tela.
+  fecharMenuNav();
+  const paginas = paginasDoMenu(tab);
+  if(!paginas.length) return;
+  const el = document.querySelector('.navitem[data-tab="' + tab + '"]');
+  if(!el) return;
+  const menu = document.createElement('div');
+  menu.className = 'navmenu';
+  menu.id = 'navmenu';
+  menu.setAttribute('role','menu');
+  menu.innerHTML = paginas.map((p,i)=>
+    '<button type="button" role="menuitem" class="navmenu-item" data-i="' + i + '">' +
+      '<span class="ico" data-icone="' + p.icone + '"></span>' +
+      '<span>' + escHtml(p.rotulo) + '</span>' +
+    '</button>').join('');
+  el.appendChild(menu);
+  el.classList.add('menu-aberto');
+  el.setAttribute('aria-expanded','true');
+  menuNavAberto = tab;
+  aplicarIcones(menu);
+  menu.querySelectorAll('.navmenu-item').forEach(botao=>{
+    botao.addEventListener('click', (ev)=>{
+      ev.stopPropagation();
+      const p = paginas[Number(botao.dataset.i)];
+      fecharMenuNav();
+      irParaAba(p.tab);
+      if(p.area) abrirAreaQualidade(p.area);
+    });
+  });
+  // a listinha não pode sair da tela em monitor pequeno
+  requestAnimationFrame(()=>{
+    const r = menu.getBoundingClientRect();
+    if(r.right > window.innerWidth - 8){ menu.style.left = 'auto'; menu.style.right = '0'; }
+  });
+}
+// No celular a barra é uma GAVETA, e irParaAba() fecha a gaveta ao navegar —
+// a listinha ficaria pendurada num painel invisível. Lá ela não faz falta:
+// as pílulas da pasta aparecem no topo do conteúdo logo que a tela abre.
+function layoutDeGaveta(){ return window.innerWidth <= 860; }
+function cliqueNavItem(tab){
+  if(menuNavAberto === tab){ fecharMenuNav(); return; }   // segundo clique fecha
+  fecharMenuNav();
+  irParaAba(tab);
+  if(!layoutDeGaveta()) abrirMenuNav(tab);
+}
 document.querySelectorAll('.navitem').forEach(el=>{
-  el.addEventListener('click', ()=> irParaAba(el.dataset.tab));
+  if(paginasDoMenu(el.dataset.tab).length){
+    el.setAttribute('aria-haspopup','true');
+    el.setAttribute('aria-expanded','false');
+  }
+  el.addEventListener('click', (ev)=>{ ev.stopPropagation(); cliqueNavItem(el.dataset.tab); });
 });
+document.addEventListener('click', ()=> fecharMenuNav());
+document.addEventListener('keydown', (e)=>{ if(e.key === 'Escape') fecharMenuNav(); });
 
 // Versão 4.12 (pedido do usuário: layout mobile) — menu "gaveta" da barra
 // lateral no celular. Em telas largas (>860px) a sidebar fica sempre visível
