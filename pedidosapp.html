@@ -2019,6 +2019,30 @@
      fecha ao navegar e as pílulas da pasta já aparecem no topo do conteúdo */
   @media (max-width: 860px){ .navmenu{ display:none; } }
 
+  /* ---- as pílulas de pasta saem do desktop (Versão 9.4) ----------------
+     Com o menu no ícone da barra, no desktop a mesma lista aparecia duas
+     vezes: a listinha do ícone e a fileira de pílulas logo abaixo do
+     caminho. O usuário apontou a repetição e escolheu ficar só com o menu.
+
+     Some só o que o menu REPÕE:
+       · .grupo-abas[data-pasta]  → Pedidos / Cadastros (montarBarraGrupo)
+       · .ql-nav                  → Liberações / Certificados da Qualidade
+     Fica tudo que o menu NÃO tem:
+       · .grupo-abas.secundaria   → "Com nota / Sem nota", DISCOS / FUNDIDOS
+
+     No celular (gaveta) as pílulas continuam, porque lá o menu está
+     desligado e elas são o único atalho entre as páginas de uma pasta.
+     Onde a pessoa está continua escrito no caminho ("Início / Pedidos /
+     Itens prontos") e no sublinhado laranja da barra.
+     --------------------------------------------------------------------- */
+  @media (min-width: 861px){
+    .grupo-abas[data-pasta]{ display:none; }
+    .ql-nav{ display:none; }
+    /* a fileira secundária tinha margem negativa pra encostar na de cima;
+       sem a de cima, ela subiria demais */
+    .grupo-abas.secundaria{ margin-top:0; }
+  }
+
   /* ---- a pílula "há novidades" (Versão 9.4) ---- */
   .pilula-novidades{
     position:fixed; right:18px; bottom:48px; z-index:70;
