@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<!-- APP_VERSION: 9.13 -->
+<!-- APP_VERSION: 9.15 -->
 <!-- A linha acima existe pra ser lida SEM baixar o arquivo inteiro: o app
      busca só o primeiro pedaço deste HTML (ver verificarVersaoPublicada) e
      compara com a versão que está rodando. É assim que um celular com o app
@@ -2086,6 +2086,10 @@
   }
   .perm-grupo-conta{ margin-left:9px; font-weight:600; }
   .perm-tabela .perm-item td:first-child{ padding-left:24px; }
+  /* Versão 9.14 — linha que o papel barra: dá pra ler, mas fica claro que
+     não é ali que se resolve. */
+  .perm-travada > td{ opacity:.55; }
+  .perm-motivo{ color:var(--aviso, #E2A33C); }
 
   /* ---- Versão 9.5: histórico de vendas por mês no Painel ---- */
   .hist-table{ width:100%; border-collapse:collapse; font-size:13px; }
@@ -2157,6 +2161,10 @@
   /* Versão 9.6 — o aviso de versão nova fica acima do de novidades e em
      outra cor, pra não ser confundido com ele */
   .pilula-versao{ bottom:102px; background:#2563eb; }
+  /* Versão 9.15 — fotos esperando sinal. Âmbar: não é erro (nada se
+     perdeu), mas também não é "tudo certo". */
+  .pilula-fotos{ background:#B45309; bottom:156px; }
+  #pilula-novidades ~ .pilula-fotos{ bottom:156px; }
   #pilula-novidades ~ .pilula-versao{ bottom:102px; }
   .pilula-novidades:hover{ filter:brightness(1.08); }
   @keyframes pilula-entra{ from{ opacity:0; transform:translateY(10px); } to{ opacity:1; transform:none; } }
@@ -8602,6 +8610,7 @@
                 <option value="visualizador">Visualizador(a) — só vê, não altera nada</option>
                 <option value="engenharia">Engenharia — vê tudo e cuida da instrução de processo e do cadastro de itens</option>
                 <option value="qualidade">Qualidade — liberação de peças e cadastro de itens</option>
+                <option value="personalizado">Personalizado — sem regra de fábrica; você escolhe tela por tela</option>
               </select>
             </div>
             <div class="field">
@@ -8689,7 +8698,7 @@
    ═══════════════════════════════════════════════════════════════ */
 // Versão exibida discretamente na barra lateral (ver #brand-version) — só
 // precisa trocar aqui quando lançar uma atualização nova.
-const APP_VERSION = '9.13';
+const APP_VERSION = '9.15';
 const SUPABASE_URL = 'https://chcckzziyrvdyjyxncgv.supabase.co';
 const SUPABASE_ANON_KEY = 'sb_publishable_3DRYi8H-u1HZHpaILRTGFg_rUw4WznA';
 const ANEXOS_BUCKET = 'anexos-pedidos';
@@ -8715,9 +8724,40 @@ function isEngenharia(){ return !!(currentProfile && currentProfile.papel === 'e
 // Versão 8.0 — papel da Qualidade (certificados, embalagens e liberação de
 // peças). Mesma autenticação de sempre: nenhum login novo foi criado.
 function isQualidade(){ return !!(currentProfile && currentProfile.papel === 'qualidade'); }
+// Versão 9.14 — papel "Personalizado": não tem regra própria nenhuma. O que
+// esta conta vê e faz sai inteirinho das caixinhas de Configurações. Existe
+// porque os outros papéis trazem travas de fábrica (a Qualidade só abre a
+// aba dela, por exemplo) e não havia como abrir uma tela a mais sem trocar a
+// pessoa de papel e perder as outras regras junto.
+function ehPersonalizado(perfil){
+  const p = perfil || currentProfile;
+  return !!(p && p.papel === 'personalizado');
+}
+// A trava que vem do PAPEL, não da caixinha. Devolve o motivo (texto) quando
+// a tela está barrada pelo papel, ou '' quando não está. Ter isto num lugar
+// só é o que permite a tela de permissões explicar o bloqueio em vez de
+// deixar o admin marcando uma caixinha que não faz nada.
+const SO_DA_QUALIDADE = ['qualidade','qualidade:certificados','qualidade:leadtime','cadastros-discos'];
+function telaTravadaPeloPapel(tab, perfil){
+  const p = perfil || currentProfile;
+  const papel = p && p.papel;
+  if(papel === 'admin') return '';
+  if(tab === 'cadastros-representantes') return 'só o papel Administrativo abre esta tela';
+  if(papel === 'qualidade' && !SO_DA_QUALIDADE.includes(tab))
+    return 'o papel Qualidade abre só as telas dela — para liberar esta, troque a conta para "Personalizado"';
+  if((papel === 'visualizador' || papel === 'engenharia') && tab === 'vendas')
+    return 'este papel acompanha o trabalho, não lança pedido';
+  return '';
+}
 // Quem enxerga a aba Qualidade. Visualizador entra (é leitura) e a trava de
 // escrita do papel dele continua valendo normalmente.
 function podeVerQualidade(){
+  // Versão 9.14: marcar a tela "Liberações" em Configurações já basta — antes
+  // dependia da permissão avulsa `ver_qualidade`, e quem marcava a tela não
+  // entendia por que o módulo continuava fechado.
+  const pag = currentProfile && currentProfile.permissoes ? currentProfile.permissoes['pag_qualidade'] : undefined;
+  if(pag === true) return true;
+  if(pag === false && !isAdmin() && !isQualidade()) return false;
   return isAdmin() || isQualidade() || temPermissao('ver_qualidade');
 }
 // Quem registra certificado, embalagem, medição, foto e liberação.
@@ -8747,12 +8787,18 @@ function vendedorLimiteDoVisualizador(){
 // no navegador e deixava a lista vazia. Resultado: busca sem resultado e
 // cards zerados. A Qualidade não navega pelas telas de pedido (ver
 // podeAbrirAba), então isso é alcance de leitura, não de navegação.
-function podeVerTudo(){ return isAdmin() || isEngenharia() || isQualidade() || (isVisualizador() && !vendedorLimiteDoVisualizador()); }
+function podeVerTudo(){ return isAdmin() || isEngenharia() || isQualidade()
+  // Versão 9.14 — conta Personalizada sem vendedor vinculado enxerga os
+  // pedidos de todos, como a Qualidade: sem isso ela abriria a Fila de
+  // pedidos e veria a lista vazia.
+  || (ehPersonalizado() && !((currentProfile && currentProfile.vendedor_nome) || '').trim())
+  || (isVisualizador() && !vendedorLimiteDoVisualizador()); }
 function rotuloPapel(papel){
   if(papel === 'admin') return 'Administrativo';
   if(papel === 'engenharia') return 'Engenharia';
   if(papel === 'visualizador') return 'Visualizador(a)';
   if(papel === 'qualidade') return 'Qualidade';
+  if(papel === 'personalizado') return 'Personalizado';
   return 'Vendedor(a)';
 }
 
@@ -8867,7 +8913,14 @@ const TODAS_AS_PAGINAS = PAGINAS_CATALOGO.reduce((a,g)=> a.concat(g.paginas), []
 
 // O que a conta JÁ enxergava, pelas regras anteriores à 9.12. É a rede de
 // segurança da virada: sem chave gravada, manda isto.
-function paginaHerdada(tab){
+function paginaHerdada(tab, perfil){
+  const p = perfil || currentProfile;
+  // Versão 9.14 — conta Personalizada nasce com as telas de um(a) vendedor(a)
+  // comum; daí em diante quem manda é a caixinha.
+  if(p && p.papel === 'personalizado'){
+    if(tab === 'qualidade' || tab === 'qualidade:certificados' || tab === 'qualidade:leadtime') return false;
+    return true;
+  }
   switch(tab){
     case 'vendas': return !ehPapelDeLeitura();
     case 'painel': return visualizadorPodeVer('ver_painel');
@@ -8891,14 +8944,13 @@ function paginaHerdada(tab){
 function podeAbrirPagina(tab, perfil){
   const p = perfil || currentProfile;
   if(p && p.papel === 'admin') return true;
+  // Versão 9.14 — a trava do papel vem primeiro, e é a MESMA que a tela de
+  // permissões mostra. Antes ela morava só em `podeAbrirAba`, acima de tudo,
+  // e por isso a caixinha marcada não abria nada e ninguém sabia por quê.
+  if(telaTravadaPeloPapel(tab, p)) return false;
   const v = (p && p.permissoes) ? p.permissoes['pag_' + tab] : undefined;
-  if(v === true || v === false){
-    // Representantes continua sendo coisa de admin, por mais que a
-    // caixinha esteja marcada: ali se mexe em conta de gente.
-    if(tab === 'cadastros-representantes') return v && isAdmin();
-    return v;
-  }
-  return paginaHerdada(tab);
+  if(v === true || v === false) return v;
+  return paginaHerdada(tab, p);
 }
 
 const VISUALIZADOR_CATALOGO = [
@@ -9284,6 +9336,7 @@ async function iniciarSessao(user){
     document.getElementById('shell').classList.remove('shell-hidden');
     // Versão 9.4: a partir daqui a tela se mantém sozinha
     ligarTempoReal();
+  try{ ligarFilaDeFotos(); }catch(e){ console.warn('Fila de fotos:', e); }
     reprogramarRelogioSync();
     // Versão 9.6 — confere a versão publicada agora e de meia em meia hora
     verificarVersaoPublicada();
@@ -9545,13 +9598,26 @@ function renderEmailDestinatarios(){
 let odRodando = false;
 let odParar = false;
 
+// As fotos de liberação que ainda não têm cópia no OneDrive.
+async function odFotosQualidadePendentes(limite){
+  try{
+    const { data, error } = await sb.from('qualidade_fotos')
+      .select('id').is('onedrive_url', null).limit(limite || 200);
+    if(error) throw error;
+    return (data||[]).map(f=> f.id);
+  }catch(e){ console.warn('Fotos da Qualidade pendentes:', e.message||e); return []; }
+}
 async function odContar(){
   const el = document.getElementById('od-situacao');
   try{
     const { data, error } = await sb.rpc('onedrive_pendentes');
     if(error) throw error;
     const c = (Array.isArray(data) ? data[0] : data) || {};
-    const pend = Number(c.pendentes||0), erro = Number(c.com_erro||0), feito = Number(c.copiados||0);
+    // Versão 9.15 — as fotos da Qualidade entram na conta. Até aqui o
+    // contador olhava só a Galeria, então uma foto de liberação que não
+    // chegasse no OneDrive não aparecia em lugar nenhum.
+    const fq = await odFotosQualidadePendentes();
+    const pend = Number(c.pendentes||0) + fq.length, erro = Number(c.com_erro||0), feito = Number(c.copiados||0);
     if(el) el.innerHTML = pend
       ? '<strong>' + pend + '</strong> ' + (pend===1?'arquivo ainda não foi':'arquivos ainda não foram') +
         ' pro OneDrive · ' + feito + ' já ' + (feito===1?'foi':'foram') +
@@ -9581,7 +9647,18 @@ async function odCopiarAcervo(){
       const { data: fila, error } = await sb.rpc('onedrive_fila', { p_limite: 20 });
       if(error) throw error;
       const ids = (fila||[]).map(f=> f.id);
-      if(!ids.length) break;
+      if(!ids.length){
+        // Versão 9.15 — acabou a Galeria; agora as fotos da Qualidade.
+        const fotos = await odFotosQualidadePendentes(20);
+        if(!fotos.length) break;
+        copiarFotosParaOneDrive(fotos);
+        copiados += fotos.length;
+        if(el) el.innerHTML = 'Copiando fotos da Qualidade... <strong>' + copiados + '</strong> até agora.';
+        await new Promise(r=> setTimeout(r, 1500));
+        const sobrou = await odFotosQualidadePendentes(1);
+        if(!sobrou.length) break;
+        continue;
+      }
       const r = await copiarMidiasParaOneDrive(ids);
       if(!r){ falhas += ids.length; break; }       // function fora do ar: para em vez de girar à toa
       copiados += r.copiadas || 0;
@@ -9946,12 +10023,21 @@ function renderPerfisAdmin(){
     // Caixinha "herdada" é a que ainda não tem marca própria gravada. Como
     // numa conta antiga isso vale pra TODAS as linhas, o aviso vai uma vez
     // só em cima da tabela — repetir linha a linha só suja a tela.
-    const herdadas = TODAS_AS_PAGINAS.filter(pg=> !(perfil.permissoes && perfil.permissoes['pag_' + pg.tab] !== undefined)).length;
+    // Versão 9.14 — tela travada pelo papel não conta como "ainda sem marca":
+    // marcar não mudaria nada mesmo.
+    const motivoPapel = (TODAS_AS_PAGINAS.map(pg=> telaTravadaPeloPapel(pg.tab, perfil))
+      .filter(m=> m && m !== 'só o papel Administrativo abre esta tela')[0]) || '';
+    const travadasPapel = TODAS_AS_PAGINAS.filter(pg=> telaTravadaPeloPapel(pg.tab, perfil) === motivoPapel && motivoPapel).length;
+    const herdadas = TODAS_AS_PAGINAS.filter(pg=> !telaTravadaPeloPapel(pg.tab, perfil)
+      && !(perfil.permissoes && perfil.permissoes['pag_' + pg.tab] !== undefined)).length;
     const linhasPaginas = PAGINAS_CATALOGO.map(g=>{
       const visiveis = g.paginas;
       const ligadas = visiveis.filter(pg=> podeAbrirPagina(pg.tab, perfil)).length;
       const todas = ligadas === visiveis.length;
       const parcial = ligadas > 0 && !todas;
+      // Versão 9.14 — bloco em que o papel barra TODAS as telas: a caixinha
+      // do cabeçalho também não teria efeito nenhum.
+      const grupoTravado = visiveis.every(pg=> !!telaTravadaPeloPapel(pg.tab, perfil));
       const cab = `
       <tr class="perm-grupo">
         <td>
@@ -9960,19 +10046,27 @@ function renderPerfisAdmin(){
           <span class="detail-sub perm-grupo-conta">${ligadas} de ${visiveis.length}</span>
         </td>
         <td class="perm-check">
-          <input type="checkbox" ${todas?'checked':''} ${parcial?'data-parcial="1"':''} ${perfil.papel==='admin'?'disabled':''}
-                 title="Liga ou desliga todas as telas de ${escHtml(g.grupo)}"
+          <input type="checkbox" ${todas?'checked':''} ${parcial?'data-parcial="1"':''} ${(perfil.papel==='admin'||grupoTravado)?'disabled':''}
+                 title="${grupoTravado ? 'O papel desta conta não abre nenhuma destas telas' : 'Liga ou desliga todas as telas de ' + escHtml(g.grupo)}"
                  onchange="togglePaginaGrupo('${perfil.id}', '${escHtml(g.grupo)}', this.checked)">
         </td>
       </tr>`;
       return cab + visiveis.map(pg=>{
         const ligado = podeAbrirPagina(pg.tab, perfil);
+        // Versão 9.14 — se o PAPEL barra a tela, a caixinha não adianta nada.
+        // Em vez de deixar o admin marcando no vazio (foi o que aconteceu com
+        // a conta da Qualidade), a linha diz quem está barrando e o que fazer.
+        const travada = telaTravadaPeloPapel(pg.tab, perfil);
+        // O motivo geral do papel vai UMA vez, em cima da tabela; só os
+        // casos à parte (Representantes) explicam-se na própria linha.
+        const proprio = travada && travada !== motivoPapel ? travada : '';
         return `
-      <tr class="perm-item">
+      <tr class="perm-item${travada ? ' perm-travada' : ''}">
         <td>${escHtml(pg.rotulo)}
-          ${pg.soAdmin ? '<div class="detail-sub" style="margin:2px 0 0;">só admin abre esta tela, mesmo marcada</div>' : ''}
+          ${proprio ? '<div class="detail-sub perm-motivo" style="margin:2px 0 0;">' + escHtml(proprio) + '</div>' : ''}
         </td>
-        <td class="perm-check"><input type="checkbox" ${ligado?'checked':''} ${perfil.papel==='admin'?'disabled':''}
+        <td class="perm-check"><input type="checkbox" ${ligado?'checked':''} ${(perfil.papel==='admin'||travada)?'disabled':''}
+            title="${travada ? escHtml(travada) : 'Liberar ou tirar esta tela'}"
             onchange="togglePermissaoPerfil('${perfil.id}', 'pag_${pg.tab}', this.checked)"></td>
       </tr>`;
       }).join('');
@@ -10019,11 +10113,12 @@ function renderPerfisAdmin(){
         </div>
         <div style="display:flex; gap:10px; align-items:center;">
           <select onchange="salvarPapelPerfil('${perfil.id}', this.value)" ${perfil.id===currentUser.id?'disabled title="Você não pode alterar seu próprio papel."':''}>
-            <option value="vendedor" ${!['admin','visualizador','engenharia','qualidade'].includes(perfil.papel)?'selected':''}>Vendedor(a)</option>
+            <option value="vendedor" ${!['admin','visualizador','engenharia','qualidade','personalizado'].includes(perfil.papel)?'selected':''}>Vendedor(a)</option>
             <option value="admin" ${perfil.papel==='admin'?'selected':''}>Administrativo</option>
             <option value="visualizador" ${perfil.papel==='visualizador'?'selected':''}>Visualizador(a) — só vê, não altera nada</option>
             <option value="engenharia" ${perfil.papel==='engenharia'?'selected':''}>Engenharia — instrução de processo e cadastro de itens</option>
             <option value="qualidade" ${perfil.papel==='qualidade'?'selected':''}>Qualidade — liberação de peças e cadastro de itens</option>
+            <option value="personalizado" ${perfil.papel==='personalizado'?'selected':''}>Personalizado — você escolhe tela por tela</option>
           </select>
           <select onchange="salvarVendedorNomePerfil('${perfil.id}', this.value)">
             ${vendedorOptions(perfil.vendedor_nome || '')}
@@ -10036,10 +10131,13 @@ function renderPerfisAdmin(){
           ? 'Conta de Engenharia: ela já pode marcar a instrução de processo e mexer no cadastro de itens por conta do papel.'
           : perfil.papel==='visualizador'
           ? 'Conta de visualização: ela nunca altera nada, por conta do papel — a segunda tabela não se aplica.'
+          : perfil.papel==='personalizado'
+          ? 'Conta <strong>Personalizada</strong>: ela não tem regra de fábrica nenhuma. Vale exatamente o que estiver marcado aqui embaixo — nem a mais, nem a menos.'
           : 'Primeiro quadro: as telas que esta pessoa enxerga. Segundo quadro: o que ela pode fazer dentro delas.'}
         ${perfil.papel==='visualizador' ? 'Se você escolher um <strong>vendedor vinculado</strong> no campo acima, ela passa a ver só os pedidos, saídas e relatórios daquele vendedor.' : ''}
       </div>
-      ${herdadas === 0 ? '' : `<div class="detail-sub" style="margin:0 0 6px;">${herdadas === TODAS_AS_PAGINAS.length ? 'Nenhuma tela foi marcada ainda nesta conta' : herdadas + ' tela(s) ainda sem marca própria'} — as caixinhas abaixo mostram o que ela já enxerga hoje, herdado da configuração anterior. Marcar ou desmarcar qualquer uma grava a escolha.</div>`}
+      ${!motivoPapel ? '' : `<div class="detail-sub perm-motivo" style="margin:0 0 6px;"><strong>${travadasPapel} tela(s) abaixo estão em cinza:</strong> ${escHtml(motivoPapel)}. Marcar a caixinha delas não teria efeito, então ela fica desligada.</div>`}
+      ${herdadas === 0 ? '' : `<div class="detail-sub" style="margin:0 0 6px;">${herdadas + ' tela(s) ainda sem marca própria'} — as caixinhas mostram o que ela já enxerga hoje, herdado da configuração anterior. Marcar ou desmarcar qualquer uma grava a escolha.</div>`}
       <table class="perm-tabela">
         <thead><tr><th>O que esta conta vê</th><th style="text-align:center;">Liberado</th></tr></thead>
         <tbody>${linhasPaginas}</tbody>
@@ -10109,10 +10207,32 @@ async function togglePaginaGrupo(perfilId, nomeGrupo, ligado){
 }
 
 async function salvarPapelPerfil(perfilId, novoPapel){
-  const { error } = await sb.from('profiles').update({ papel: novoPapel }).eq('id', perfilId);
-  if(error){ mostrarErroSupabase('Erro ao alterar papel', error); await carregarPerfisAdmin(); return; }
+  const perfil = todosPerfis.find(p=> p.id === perfilId);
+  const campos = { papel: novoPapel };
+  // Versão 9.14 — ao virar "Personalizado", a conta não pode mudar de visão
+  // no mesmo instante: o papel que ela tinha ia embora e com ele as regras de
+  // fábrica. Então o app CONGELA aqui o que ela enxergava, tela por tela, em
+  // caixinhas de verdade. Depois disso o admin marca e desmarca à vontade,
+  // sabendo que cada caixinha vale exatamente o que diz.
+  if(novoPapel === 'personalizado' && perfil && perfil.papel !== 'personalizado'){
+    const permissoes = Object.assign({}, perfil.permissoes || {});
+    TODAS_AS_PAGINAS.forEach(pg=>{
+      if(permissoes['pag_' + pg.tab] === undefined) permissoes['pag_' + pg.tab] = podeAbrirPagina(pg.tab, perfil);
+    });
+    campos.permissoes = permissoes;
+  }
+  const { error } = await sb.from('profiles').update(campos).eq('id', perfilId);
+  if(error){
+    const dica = /papel_check|check constraint/i.test((error.message||''))
+      ? ' Falta rodar a migracao_9_14.sql no banco — é ela que ensina o papel "Personalizado".' : '';
+    mostrarErroSupabase('Erro ao alterar papel' + dica, error); await carregarPerfisAdmin(); return;
+  }
   await carregarPerfisAdmin();
-  showToast('Papel atualizado.');
+  if(perfilId === currentUser.id && campos.permissoes) currentProfile.permissoes = campos.permissoes;
+  aplicarVisibilidadeAbas();
+  showToast(novoPapel === 'personalizado'
+    ? 'Conta Personalizada. As telas que ela já via ficaram marcadas — mexa à vontade daqui pra frente.'
+    : 'Papel atualizado.', 7000);
 }
 async function salvarVendedorNomePerfil(perfilId, vendedorNome){
   const { error } = await sb.from('profiles').update({ vendedor_nome: vendedorNome || null }).eq('id', perfilId);
@@ -12675,19 +12795,11 @@ const AREA_DA_ABA = {
   'qualidade': 'ver_qualidade'
 };
 function podeAbrirAba(tab){
-  // Versão 8.2 (pedido do usuário): a conta de Qualidade abre só a aba dela,
-  // o cadastro de itens e a própria conta — do mesmo jeito que a Engenharia
-  // tem a sua. Ela continua LENDO pedidos e itens no banco (é de lá que vêm
-  // PV, cliente, quantidade e desenho na hora de liberar), só não navega por
-  // essas telas. Vem antes de tudo, senão a regra do Formulário logo abaixo
-  // deixaria a tela de lançar pedido aparecer pra ela.
-  if(isQualidade()) return ['qualidade','cadastros-discos','configuracoes'].includes(tab);
-  // Lançar pedido não faz sentido pra quem só visualiza.
-  if(tab === 'vendas') return !ehPapelDeLeitura();
-  if(tab === 'qualidade') return podeVerQualidade();
-  if(tab === 'cadastros-representantes') return isAdmin();
-  // Versão 9.12 — a permissão por página manda. Sem chave gravada,
-  // `podeAbrirPagina` devolve a regra antiga, então nada muda na virada.
+  // Versão 9.14 — uma regra só. A trava de papel (que na 8.2 ficava aqui em
+  // cima e atropelava tudo) mudou para `telaTravadaPeloPapel`, dentro de
+  // `podeAbrirPagina`. Assim a caixinha da tela de permissões e a barra de
+  // navegação respondem sempre a mesma coisa.
+  if(tab === 'configuracoes') return true;   // é onde a pessoa troca a senha
   if(TODAS_AS_PAGINAS.some(pg=> pg.tab === tab)) return podeAbrirPagina(tab);
   const area = AREA_DA_ABA[tab];
   if(!area) return true; // Configurações: sempre (é onde a pessoa troca a própria senha)
@@ -20332,6 +20444,9 @@ async function qCarregarAnexos(){
 // ===========================================================================
 
 function podeVerCertificadosQualidade(){
+  const pag = currentProfile && currentProfile.permissoes ? currentProfile.permissoes['pag_qualidade:certificados'] : undefined;
+  if(pag === true) return true;
+  if(pag === false && !isAdmin()) return false;
   return isAdmin() || temPermissao('qualidade_certificados');
 }
 function podeExcluirLiberacao(){
@@ -21511,6 +21626,197 @@ async function qlRecuperarFotosPerdidas(){
   }
 }
 
+// Versão 9.14 — o tamanho com que a foto vai pro Storage. Maior que o do
+// e-mail (que ainda reduz de novo na hora de anexar), porque esta é a cópia
+// que fica: é ela que vai pro OneDrive e pro faturamento.
+const FOTO_STORAGE_LADO_MAX = 2000;
+const FOTO_STORAGE_QUALIDADE = 0.82;
+async function fotoParaStorage(f){
+  if(!f || !/^image\//.test(f.type || '')) return f;
+  try{
+    const menor = await fotoReduzida(f, FOTO_STORAGE_LADO_MAX, FOTO_STORAGE_QUALIDADE);
+    return (menor && menor.size && menor.size < f.size) ? menor : f;
+  }catch(e){ return f; }
+}
+// Sinal ruim derruba um envio e o próximo passa. Antes uma falha dessas
+// perdia a foto de vez, calada; a 9.13 passou a denunciar, e agora o app
+// insiste antes de desistir.
+async function subirComTentativas(caminho, arquivo, tentativas){
+  const total = tentativas || 3;
+  let ultimo = null;
+  for(let t = 1; t <= total; t++){
+    const { error } = await sb.storage.from(ANEXOS_BUCKET).upload(caminho, arquivo, { upsert:false });
+    if(!error) return null;
+    if(/already exists|duplicate/i.test(error.message || '')) return null;
+    ultimo = error;
+    if(t < total) await new Promise(r=> setTimeout(r, 900 * t));
+  }
+  return ultimo;
+}
+// ───────────────────────────────────────────────────────────────────────
+// VERSÃO 9.15 — A FILA DAS FOTOS QUE AINDA NÃO SUBIRAM
+//
+// A 9.14 reduziu a foto e passou a tentar 3 vezes. Ataca a causa provável
+// do "Failed to fetch", mas não é garantia: três quedas seguidas e a foto
+// sumia pra sempre — com o aviso por e-mail já enviado sem ela.
+//
+// Agora a foto que não sobe fica guardada em IndexedDB, não em memória nem
+// em localStorage: é um Blob de algumas centenas de kB e precisa sobreviver
+// a fechar o app, à tela apagar e à bateria acabar — que é exatamente o que
+// acontece com um celular no chão de fábrica.
+//
+// O app tenta sozinho quando o sinal volta, quando a aba volta pra frente e
+// de 3 em 3 minutos. Quando a ÚLTIMA foto daquela liberação entra, o aviso
+// é reenviado por e-mail, agora com ela anexada. Decisão do usuário em
+// 15/12: "guardar e reenviar o aviso depois".
+// ───────────────────────────────────────────────────────────────────────
+const FP_BANCO = 'prometals-fotos';
+const FP_CAIXA = 'pendentes';
+let _fpDb = null;
+function fpAbrir(){
+  if(_fpDb) return Promise.resolve(_fpDb);
+  return new Promise((resolve, reject)=>{
+    if(!window.indexedDB) return reject(new Error('este navegador não guarda arquivos'));
+    const req = indexedDB.open(FP_BANCO, 1);
+    req.onupgradeneeded = ()=>{
+      const db = req.result;
+      if(!db.objectStoreNames.contains(FP_CAIXA)) db.createObjectStore(FP_CAIXA, { keyPath:'id' });
+    };
+    req.onsuccess = ()=>{ _fpDb = req.result; resolve(_fpDb); };
+    req.onerror = ()=> reject(req.error || new Error('não consegui abrir a fila de fotos'));
+  });
+}
+function _fpTx(modo, fn){
+  return fpAbrir().then(db=> new Promise((resolve, reject)=>{
+    const tx = db.transaction(FP_CAIXA, modo);
+    const req = fn(tx.objectStore(FP_CAIXA));
+    tx.onerror = ()=> reject(tx.error);
+    tx.onabort = ()=> reject(tx.error || new Error('a gravação foi cancelada'));
+    tx.oncomplete = ()=> resolve(req && req.result);
+  }));
+}
+function fpGuardar(reg){ return _fpTx('readwrite', (st)=> st.put(reg)); }
+function fpApagar(id){ return _fpTx('readwrite', (st)=> st.delete(id)); }
+function fpTodas(){ return _fpTx('readonly', (st)=> st.getAll()).then(r=> r || []); }
+async function fpContar(){ try{ return (await fpTodas()).length; }catch(e){ return 0; } }
+
+// A pílula que diz quantas fotos estão esperando sinal. Sem ela, "está
+// guardada" viraria outro silêncio — e silêncio é como estes problemas
+// chegaram até aqui.
+async function fpAtualizarPilula(){
+  let n = 0;
+  try{ n = await fpContar(); }catch(e){ return; }
+  let p = document.getElementById('pilula-fotos');
+  if(!n){ if(p) p.remove(); return; }
+  if(!p){
+    p = document.createElement('button');
+    p.id = 'pilula-fotos';
+    p.type = 'button';
+    p.className = 'pilula-novidades pilula-fotos';
+    p.title = 'Estas fotos foram tiradas mas ainda não subiram — a rede caiu na hora. ' +
+              'Elas estão guardadas aqui no aparelho e sobem sozinhas quando o sinal voltar. ' +
+              'Quando a última entrar, o aviso daquela liberação é reenviado por e-mail, agora com a foto.';
+    p.addEventListener('click', ()=> fotosPendentesTentar(true));
+    document.body.appendChild(p);
+  }
+  p.innerHTML = '<span class="ico" data-icone="imagem"></span><span>' +
+    (n === 1 ? '1 foto esperando sinal' : n + ' fotos esperando sinal') + ' — tentar agora</span>';
+  try{ aplicarIcones(p); }catch(e){}
+}
+
+// Sobe o que está na fila. Devolve quantas entraram e quantas ficaram.
+let _fpRodando = false;
+async function fotosPendentesTentar(pedidoPelaPessoa){
+  if(_fpRodando){ if(pedidoPelaPessoa) showToast('Já estou tentando — só um instante.'); return { subiram:0, ficaram:0 }; }
+  if(typeof sb === 'undefined' || !sb || !currentUser) return { subiram:0, ficaram:0 };
+  _fpRodando = true;
+  let subiram = 0, ficaram = 0;
+  const gruposTocados = new Set();
+  try{
+    const fila = await fpTodas();
+    if(!fila.length){ _fpRodando = false; return { subiram:0, ficaram:0 }; }
+    if(pedidoPelaPessoa) showToast('Tentando subir ' + fila.length + ' foto(s)...');
+    for(const reg of fila){
+      try{
+        const erro = await subirComTentativas(reg.path, reg.blob, 2);
+        if(erro){
+          ficaram++;
+          reg.tentativas = (reg.tentativas || 0) + 1;
+          reg.ultimoErro = erro.message || String(erro);
+          await fpGuardar(reg);
+          continue;
+        }
+        const { data, error } = await sb.from('qualidade_fotos').insert(reg.linha).select('id').single();
+        if(error || !data){
+          ficaram++;
+          reg.tentativas = (reg.tentativas || 0) + 1;
+          reg.ultimoErro = (error && error.message) || 'o banco recusou o registro';
+          await fpGuardar(reg);
+          continue;
+        }
+        // chegou: galeria do PV (que é o caminho pro OneDrive) e cópia direta
+        try{ await qlFotosParaGaleriaDoPedido(reg.item || {}, [reg.linha]); }catch(e){}
+        copiarFotosParaOneDrive([data.id]);
+        await fpApagar(reg.id);
+        subiram++;
+        if(reg.grupoId) gruposTocados.add(reg.grupoId);
+      }catch(e){ ficaram++; console.warn('Foto pendente:', e); }
+    }
+  }catch(e){
+    console.warn('Fila de fotos:', e);
+  }finally{
+    _fpRodando = false;
+  }
+  await fpAtualizarPilula();
+  // Só reenvia o aviso quando NÃO sobrou nenhuma foto daquele grupo: senão
+  // o pessoal receberia o mesmo aviso três vezes, uma por foto.
+  if(subiram){
+    let restam = [];
+    try{ restam = await fpTodas(); }catch(e){}
+    let reenviados = 0;
+    for(const g of gruposTocados){
+      if(restam.some(r=> r.grupoId === g)) continue;
+      try{ await reenviarAvisoDoGrupo(g); reenviados++; }catch(e){ console.warn('Reenvio do aviso:', e); }
+    }
+    showToast(subiram + ' foto(s) que estavam esperando subiram' +
+      (reenviados ? ' — o aviso por e-mail foi reenviado com elas.' : '.'), 9000);
+  } else if(pedidoPelaPessoa){
+    showToast('Ainda não deu: o sinal continua ruim. Elas ficam guardadas e eu tento de novo sozinho.', 8000);
+  }
+  return { subiram, ficaram };
+}
+
+// Reenviar o aviso de uma liberação lendo tudo do banco — não depende de a
+// tela da Qualidade estar aberta, porque isto pode rodar em segundo plano,
+// dias depois, em outro aparelho.
+async function reenviarAvisoDoGrupo(grupoId){
+  const { data: linhas, error } = await sb.from('qualidade_liberacoes')
+    .select('*').eq('grupo_id', grupoId).order('seq', { ascending:true });
+  if(error || !linhas || !linhas.length) return false;
+  if(linhas[0].email_status === 'nao_aplicavel') return false;   // avisos desligados
+  const { data: cert } = await sb.from('qualidade_certificados')
+    .select('*').eq('id', linhas[0].certificado_id).maybeSingle();
+  if(!cert) return false;
+  await avisarLiberacaoPorEmail(linhas.map(linhaParaItem), cert, linhas.map(l=> l.id),
+    { subiram:0, gravadas:0, falhas:[] });
+  return true;
+}
+
+// Tenta quando o sinal volta, quando a aba volta pra frente, e de tempos em
+// tempos. Nada disso depende de alguém lembrar de clicar.
+let _fpLigada = false;
+function ligarFilaDeFotos(){
+  if(_fpLigada) return;
+  _fpLigada = true;
+  fpAtualizarPilula();
+  window.addEventListener('online', ()=> fotosPendentesTentar());
+  document.addEventListener('visibilitychange', ()=>{
+    if(document.visibilityState === 'visible' && navigator.onLine) fotosPendentesTentar();
+  });
+  setInterval(()=>{ if(navigator.onLine) fotosPendentesTentar(); }, 3 * 60 * 1000);
+  if(navigator.onLine) setTimeout(()=> fotosPendentesTentar(), 4000);
+}
+
 async function qlEnviarFotos(i, liberacaoId, item){
   const enviadas = [];
   const relatorio = { subiram: 0, gravadas: 0, falhas: [] };
@@ -21528,27 +21834,53 @@ async function qlEnviarFotos(i, liberacaoId, item){
       // Agora toda foto tirada sobe. O cadastro do item continua protegido
       // em `fotoDaLiberacaoNoCadastro`, que só preenche o que está vazio.
       const ext = (f.name.split('.').pop() || 'jpg').toLowerCase();
-      const caminho = 'qualidade/' + liberacaoId + '/' + alvo.categoria + '/' + Date.now() + '-' + Math.random().toString(36).slice(2,8) + '.' + ext;
-      const { error } = await sb.storage.from(ANEXOS_BUCKET).upload(caminho, f, { upsert:false });
-      if(error){
-        console.error('Foto não enviada:', error);
-        showToast('Uma foto não subiu: ' + error.message, 9000);
-        relatorio.falhas.push((f.name || 'foto') + ' — não subiu: ' + error.message);
-        continue;
-      }
-      relatorio.subiram++;
-      enviadas.push({
+      const caminho = 'qualidade/' + liberacaoId + '/' + alvo.categoria + '/' + Date.now() + '-' + Math.random().toString(36).slice(2,8) + '.jpg';
+      // Versão 9.14 — a foto da câmera do celular tem 4 a 8 MB e subia
+      // inteira, por uma rede de chão de fábrica. Era isso o "Failed to
+      // fetch" que o aviso da 9.13 denunciou. Reduzida, ela fica em algumas
+      // centenas de kB — sobe em segundos e aguenta sinal ruim.
+      const arquivo = await fotoParaStorage(f);
+      const error = await subirComTentativas(caminho, arquivo);
+      const linhaDaFoto = {
         liberacao_id: liberacaoId, item_id: item.itemId || null,
-        // Versão 8.3: SÓ a foto na caixa carrega o código do item — é ela, e
-        // só ela, que sobe para o cadastro daquele código. As outras ficam
-        // ligadas à liberação (e vão para a galeria do PV, logo abaixo).
         codigo_item: alvo.categoria === 'caixa' ? (item.itemCod || null) : null,
         categoria: alvo.categoria,
         nome: alvo.rotulo + ' — ' + f.name, path: caminho,
-        tipo_arquivo: f.type || null, tamanho: f.size || null,
+        tipo_arquivo: 'image/jpeg', tamanho: (arquivo && arquivo.size) || f.size || null,
         criado_por: currentUser ? currentUser.id : null,
         criado_por_nome: (currentProfile && currentProfile.nome) || null,
-      });
+      };
+      if(error){
+        // Versão 9.15 — a foto NÃO se perde mais. Vai pra fila guardada no
+        // aparelho e sobe sozinha quando o sinal voltar; quando a última
+        // daquela liberação entrar, o aviso é reenviado com ela anexada.
+        console.error('Foto não enviada agora:', error);
+        let guardou = false;
+        try{
+          await fpGuardar({
+            id: caminho, path: caminho, blob: arquivo, linha: linhaDaFoto,
+            grupoId: (typeof qlEdicao !== 'undefined' && qlEdicao) ? qlEdicao.grupoId : (item.grupoId || null),
+            item: { pedidoId: item.pedidoId || null, itemCod: item.itemCod || null },
+            nome: f.name, quando: Date.now(), tentativas: 1, ultimoErro: error.message || String(error),
+          });
+          guardou = true;
+        }catch(e){ console.error('Nem na fila deu:', e); }
+        relatorio.falhas.push((f.name || 'foto') + (guardou
+          ? ' — sinal ruim; ficou guardada no aparelho e sobe sozinha'
+          : ' — não subiu: ' + (error.message || error)));
+        showToast(guardou
+          ? 'Sem sinal pra subir a foto agora. Ela ficou GUARDADA aqui no aparelho e sobe sozinha — o aviso é reenviado com ela.'
+          : 'Uma foto não subiu: ' + (error.message || error), 10000);
+        await fpAtualizarPilula();
+        continue;
+      }
+      relatorio.subiram++;
+      // Versão 8.3: SÓ a foto na caixa carrega o código do item — é ela, e
+      // só ela, que sobe para o cadastro daquele código. As outras ficam
+      // ligadas à liberação (e vão para a galeria do PV, logo abaixo).
+      // Versão 9.15: a linha é montada ANTES de subir, porque a fila de
+      // pendentes precisa dela inteira pra gravar depois.
+      enviadas.push(linhaDaFoto);
     }
   }
   if(enviadas.length){
@@ -22306,19 +22638,21 @@ const EMAIL_FOTO_LADO_MAX = 1600;
 const EMAIL_FOTO_QUALIDADE = 0.72;
 const EMAIL_ANEXOS_TETO = 2.5 * 1024 * 1024;   // base64, com folga pro corpo
 
-function fotoReduzida(blob){
+function fotoReduzida(blob, ladoMax, qualidade){
+  const LADO = ladoMax || EMAIL_FOTO_LADO_MAX;
+  const QUAL = qualidade || EMAIL_FOTO_QUALIDADE;
   return new Promise((resolve)=>{
     const url = URL.createObjectURL(blob);
     const img = new Image();
     img.onload = ()=>{
       try{
         const maior = Math.max(img.width, img.height) || 1;
-        const escala = Math.min(1, EMAIL_FOTO_LADO_MAX / maior);
+        const escala = Math.min(1, LADO / maior);
         const c = document.createElement('canvas');
         c.width = Math.max(1, Math.round(img.width * escala));
         c.height = Math.max(1, Math.round(img.height * escala));
         c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
-        c.toBlob((b)=>{ URL.revokeObjectURL(url); resolve(b || blob); }, 'image/jpeg', EMAIL_FOTO_QUALIDADE);
+        c.toBlob((b)=>{ URL.revokeObjectURL(url); resolve(b || blob); }, 'image/jpeg', QUAL);
       }catch(e){ URL.revokeObjectURL(url); resolve(blob); }
     };
     // Não é imagem, ou o navegador não deu conta: vai como está e o teto
