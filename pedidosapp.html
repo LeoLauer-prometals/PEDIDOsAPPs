@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<!-- APP_VERSION: 9.9 -->
+<!-- APP_VERSION: 9.10 -->
 <!-- A linha acima existe pra ser lida SEM baixar o arquivo inteiro: o app
      busca só o primeiro pedaço deste HTML (ver verificarVersaoPublicada) e
      compara com a versão que está rodando. É assim que um celular com o app
@@ -8655,7 +8655,7 @@
    ═══════════════════════════════════════════════════════════════ */
 // Versão exibida discretamente na barra lateral (ver #brand-version) — só
 // precisa trocar aqui quando lançar uma atualização nova.
-const APP_VERSION = '9.9';
+const APP_VERSION = '9.10';
 const SUPABASE_URL = 'https://chcckzziyrvdyjyxncgv.supabase.co';
 const SUPABASE_ANON_KEY = 'sb_publishable_3DRYi8H-u1HZHpaILRTGFg_rUw4WznA';
 const ANEXOS_BUCKET = 'anexos-pedidos';
@@ -8889,7 +8889,14 @@ function tabelasQuePossoEscrever(){
                             // morria num aviso de "só leitura". Também é o
                             // que permite a foto da liberação virar a foto do
                             // item.
-                            'discos', 'fundidos'];
+                            'discos', 'fundidos',
+                            // Versão 9.10 — o Painel de Lead Time é da
+                            // Qualidade: a conta dela escreve nele. O banco
+                            // já permitia (migracao_9_8.sql usa
+                            // pode_alterar_qualidade); era esta lista do
+                            // lado do navegador que barrava.
+                            'lead_time_ops', 'lead_time_modelos', 'lead_time_nc',
+                            'lead_time_log', 'lead_time_config', 'lead_time_anexos'];
   return null; // sem restrição por papel
 }
 function instalarTravaVisualizador(clienteBase){
@@ -38876,6 +38883,10 @@ function _ltDiagnostico(e){
   if(/permission denied|42501|row-level security|violates row-level/i.test(tudo)){
     return { curto: 'Esta conta não tem permissão para gravar no Lead Time.',
              como: 'Em Configurações → permissões, libere o bloco Qualidade para esta conta.' };
+  }
+  if(/modo visualiza|ação bloqueada|acao bloqueada/i.test(tudo)){
+    return { curto: 'Esta conta está travada para escrita no app.',
+             como: 'Não é o banco: é a trava de papel do próprio aplicativo (tabelasQuePossoEscrever). Publique a versão 9.10 ou mais nova, que inclui o Lead Time na lista da conta de Qualidade.' };
   }
   if(/Failed to fetch|NetworkError|network|fetch/i.test(tudo)){
     return { curto: 'Sem conexão com o banco neste momento.',

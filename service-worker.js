@@ -20,7 +20,9 @@
 // (migracao_9_8.sql). Deixou de ser "um por aparelho".
 // v9 — Versão 9.9: gravação do Lead Time não é mais engolida quando o
 // banco está fora do ar, e o painel ocupa a janela inteira.
-const CACHE_VERSION = 'v9';
+// v10 — Versão 9.10: a conta de Qualidade passou a poder gravar no Lead
+// Time (a trava de papel do app barrava antes de o pedido sair do navegador).
+const CACHE_VERSION = 'v10';
 const CACHE_NAME = 'pedidos-prometals-' + CACHE_VERSION;
 
 const ARQUIVOS_DO_APP = [
