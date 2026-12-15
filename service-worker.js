@@ -10,10 +10,15 @@
 // (CACHE_VERSION). Isso força os celulares que já têm o app instalado a
 // descartar a versão antiga guardada e buscar a nova. Sem isso, o celular
 // pode continuar mostrando uma versão desatualizada do app por um tempo.
-// v5 — Versão 9.5 do app (14/12/2026). Slogan novo, histórico de vendas,
-// % de bônus pelo cadastro do cliente, permissões por aba e o conserto do
-// "há novidades" que não ia embora.
-const CACHE_VERSION = 'v5';
+// v6 — Versão 9.6 do app (14/12/2026). O app passou a conferir sozinho se
+// saiu versão nova (ver verificarVersaoPublicada no pedidosapp.html) — é o
+// que resolve o celular instalado ficar dias com a página antiga. Este
+// arquivo continua sendo importante, mas deixou de ser a única defesa.
+// v7 — Versão 9.7: Painel de Lead Time portado para dentro da aba
+// Qualidade (ainda em prévia, salvando no aparelho).
+// v8 — Versão 9.8: o Painel de Lead Time passou a viver no banco
+// (migracao_9_8.sql). Deixou de ser "um por aparelho".
+const CACHE_VERSION = 'v8';
 const CACHE_NAME = 'pedidos-prometals-' + CACHE_VERSION;
 
 const ARQUIVOS_DO_APP = [
