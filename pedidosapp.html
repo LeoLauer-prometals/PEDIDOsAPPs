@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<!-- APP_VERSION: 9.11 -->
+<!-- APP_VERSION: 9.12 -->
 <!-- A linha acima existe pra ser lida SEM baixar o arquivo inteiro: o app
      busca só o primeiro pedaço deste HTML (ver verificarVersaoPublicada) e
      compara com a versão que está rodando. É assim que um celular com o app
@@ -492,11 +492,36 @@
   .galeria-folder .icon{font-size:28px; display:block; margin-bottom:9px;}
   .galeria-folder .nome{font-weight:700; font-size:13px; word-break:break-word;}
   .galeria-folder .qtd{color:var(--text-muted); font-size:11.5px; margin-top:3px;}
+  /* Versão 9.12 — o card do pedido.
+     · z-index acima da barra de navegação (40) e da barra de status (35):
+       com o card aberto, as abas de cima somem de vista. Fica abaixo das
+       pílulas de aviso (70), que precisam continuar visíveis.
+     · largura: 720px era estreito demais pro formulário de duas colunas.
+       Agora acompanha a tela até 1280px.
+     · o cabeçalho gruda no topo ao rolar: em pedido com muitos itens, o
+       título e o X saíam da vista. */
   .detail-overlay{
-    position:fixed; inset:0; background:#04080c;
-    display:flex; align-items:flex-start; justify-content:center; padding:40px 20px; overflow-y:auto; z-index:10;
+    position:fixed; inset:0; background:rgba(4,8,12,.94); backdrop-filter:blur(2px);
+    display:flex; align-items:flex-start; justify-content:center;
+    padding:26px 20px 56px; overflow-y:auto; z-index:65;
   }
-  .detail-card{ background:var(--bg2); border:1px solid var(--border); border-radius:18px; padding:30px 32px; width:100%; max-width:720px; box-shadow:var(--shadow-md); }
+  .detail-card{
+    background:var(--bg2); border:1px solid var(--border); border-radius:18px;
+    padding:0 36px 34px; width:100%; max-width:min(1280px, 95vw);
+    box-shadow:0 24px 64px rgba(0,0,0,.5);
+  }
+  .detail-card > .detail-head{
+    position:sticky; top:0; z-index:3; margin:0 -36px 5px; padding:22px 36px 12px;
+    background:linear-gradient(var(--bg2) 78%, rgba(0,0,0,0));
+    border-radius:18px 18px 0 0;
+  }
+  .detail-card > .detail-tabs{ position:sticky; top:62px; z-index:2; background:var(--bg2); }
+  /* com mais largura, o formulário de duas colunas vira três em tela grande */
+  @media (min-width: 1180px){
+    .detail-card .grid2{ grid-template-columns:repeat(3, 1fr); }
+    .detail-card .grid2 .field.full{ grid-column:1 / -1; }
+  }
+  @media (min-width: 1180px){ .detail-card .nota-grid{ gap:18px 22px; } }
   .detail-head{display:flex; justify-content:space-between; align-items:baseline; margin-bottom:5px;}
   .detail-head h2{font-size:18px; margin:0; color:var(--accent); font-weight:800;}
   .close{color:var(--text-muted); cursor:pointer; font-size:22px; line-height:1;}
@@ -8664,7 +8689,7 @@
    ═══════════════════════════════════════════════════════════════ */
 // Versão exibida discretamente na barra lateral (ver #brand-version) — só
 // precisa trocar aqui quando lançar uma atualização nova.
-const APP_VERSION = '9.11';
+const APP_VERSION = '9.12';
 const SUPABASE_URL = 'https://chcckzziyrvdyjyxncgv.supabase.co';
 const SUPABASE_ANON_KEY = 'sb_publishable_3DRYi8H-u1HZHpaILRTGFg_rUw4WznA';
 const ANEXOS_BUCKET = 'anexos-pedidos';
@@ -8794,6 +8819,88 @@ const PERMISSOES_CATALOGO = [
 // deve enxergar. Só vale pra Visualizador — pra qualquer outro papel essas
 // chaves são ignoradas.
 // ──────────────────────────────────────────────────────────────────────────
+// ═══════════════════════════════════════════════════════════
+// VERSÃO 9.12 — PERMISSÃO POR PÁGINA
+//
+// Pedido do usuário: "em vez de ter essas permissões que já tem hoje,
+// limita pelas abas, por exemplo: pedidos → fila de pedidos, saídas,
+// itens prontos".
+//
+// O modelo ficou com duas perguntas separadas, que antes viviam
+// misturadas numa lista só:
+//
+//     PÁGINAS  — o que esta conta ENXERGA (uma linha por tela do app)
+//     AÇÕES    — o que esta conta pode FAZER (as que exigem cuidado)
+//
+// A conversão das contas que já existem é automática e sem migração: se
+// a conta não tem opinião gravada sobre uma página (`pag_<tela>`), vale
+// exatamente a regra antiga — o que ela já enxergava continua valendo.
+// Ninguém perde nem ganha acesso na virada; a chave só passa a existir
+// quando o admin mexer naquela caixinha.
+// ═══════════════════════════════════════════════════════════
+const PAGINAS_CATALOGO = [
+  { grupo:'Dia a dia', icone:'painel', paginas:[
+      { tab:'vendas',  rotulo:'Formulário de pedido' },
+      { tab:'painel',  rotulo:'Painel' } ] },
+  { grupo:'Pedidos', icone:'carteira', paginas:[
+      { tab:'pedidos-grupo', rotulo:'Fila de pedidos' },
+      { tab:'saidas-grupo',  rotulo:'Saídas' },
+      { tab:'itens-prontos', rotulo:'Itens prontos' },
+      { tab:'cancelados',    rotulo:'Cancelados' } ] },
+  { grupo:'Engenharia', icone:'engenharia', paginas:[
+      { tab:'engenharia', rotulo:'Instruções de processo' } ] },
+  { grupo:'Cadastros', icone:'pessoas', paginas:[
+      { tab:'cadastros-clientes', rotulo:'Clientes' },
+      { tab:'cadastros-discos',   rotulo:'Itens (discos / fundidos)' },
+      { tab:'cadastros-representantes', rotulo:'Representantes', soAdmin:true } ] },
+  { grupo:'Qualidade', icone:'escudo', paginas:[
+      { tab:'qualidade',              rotulo:'Liberações' },
+      { tab:'qualidade:certificados', rotulo:'Certificados e embalagens' },
+      { tab:'qualidade:leadtime',     rotulo:'Painel de Lead Time' } ] },
+  { grupo:'Consultas', icone:'grafico', paginas:[
+      { tab:'relatorios', rotulo:'Relatórios' },
+      { tab:'galeria',    rotulo:'Galeria' },
+      { tab:'ver_faturamento',       rotulo:'Valores de faturamento da empresa' },
+      { tab:'ver_vendas_vendedores', rotulo:'Vendas de todos os vendedores' } ] },
+];
+const TODAS_AS_PAGINAS = PAGINAS_CATALOGO.reduce((a,g)=> a.concat(g.paginas), []);
+
+// O que a conta JÁ enxergava, pelas regras anteriores à 9.12. É a rede de
+// segurança da virada: sem chave gravada, manda isto.
+function paginaHerdada(tab){
+  switch(tab){
+    case 'vendas': return !ehPapelDeLeitura();
+    case 'painel': return visualizadorPodeVer('ver_painel');
+    case 'pedidos-grupo': case 'itens-prontos': case 'cancelados':
+      return visualizadorPodeVer('ver_pedidos');
+    case 'saidas-grupo': return visualizadorPodeVer('ver_saidas');
+    case 'engenharia': return visualizadorPodeVer('ver_engenharia');
+    case 'cadastros-clientes': case 'cadastros-discos':
+      return visualizadorPodeVer('ver_cadastros');
+    case 'cadastros-representantes': return isAdmin();
+    case 'qualidade': return podeVerQualidade();
+    case 'qualidade:certificados': return podeVerCertificadosQualidade();
+    case 'qualidade:leadtime': return podeVerQualidade();
+    case 'relatorios': return visualizadorPodeVer('ver_relatorios');
+    case 'galeria': return visualizadorPodeVer('ver_galeria');
+    case 'ver_faturamento': return visualizadorPodeVer('ver_faturamento');
+    case 'ver_vendas_vendedores': return visualizadorPodeVer('ver_vendas_vendedores');
+    default: return true;
+  }
+}
+function podeAbrirPagina(tab, perfil){
+  const p = perfil || currentProfile;
+  if(p && p.papel === 'admin') return true;
+  const v = (p && p.permissoes) ? p.permissoes['pag_' + tab] : undefined;
+  if(v === true || v === false){
+    // Representantes continua sendo coisa de admin, por mais que a
+    // caixinha esteja marcada: ali se mexe em conta de gente.
+    if(tab === 'cadastros-representantes') return v && isAdmin();
+    return v;
+  }
+  return paginaHerdada(tab);
+}
+
 const VISUALIZADOR_CATALOGO = [
   { chave: 'ver_painel', label: 'Painel de controle' },
   { chave: 'ver_pedidos', label: 'Pedidos (com e sem nota)' },
@@ -9832,6 +9939,45 @@ function renderPerfisAdmin(){
       </tr>`).join('');
       return cabecalho + linhas;
     }).join('');
+    // Versão 9.12 — "o que esta conta vê": uma linha por página do app,
+    // agrupada por aba. Caixinha sem marca gravada mostra o que a conta já
+    // enxergava pela regra antiga (paginaHerdada), então o admin vê a
+    // realidade e não um quadro vazio.
+    // Caixinha "herdada" é a que ainda não tem marca própria gravada. Como
+    // numa conta antiga isso vale pra TODAS as linhas, o aviso vai uma vez
+    // só em cima da tabela — repetir linha a linha só suja a tela.
+    const herdadas = TODAS_AS_PAGINAS.filter(pg=> !(perfil.permissoes && perfil.permissoes['pag_' + pg.tab] !== undefined)).length;
+    const linhasPaginas = PAGINAS_CATALOGO.map(g=>{
+      const visiveis = g.paginas;
+      const ligadas = visiveis.filter(pg=> podeAbrirPagina(pg.tab, perfil)).length;
+      const todas = ligadas === visiveis.length;
+      const parcial = ligadas > 0 && !todas;
+      const cab = `
+      <tr class="perm-grupo">
+        <td>
+          <span class="ico" data-icone="${g.icone}"></span>
+          <span class="perm-grupo-nome">${escHtml(g.grupo)}</span>
+          <span class="detail-sub perm-grupo-conta">${ligadas} de ${visiveis.length}</span>
+        </td>
+        <td class="perm-check">
+          <input type="checkbox" ${todas?'checked':''} ${parcial?'data-parcial="1"':''} ${perfil.papel==='admin'?'disabled':''}
+                 title="Liga ou desliga todas as telas de ${escHtml(g.grupo)}"
+                 onchange="togglePaginaGrupo('${perfil.id}', '${escHtml(g.grupo)}', this.checked)">
+        </td>
+      </tr>`;
+      return cab + visiveis.map(pg=>{
+        const ligado = podeAbrirPagina(pg.tab, perfil);
+        return `
+      <tr class="perm-item">
+        <td>${escHtml(pg.rotulo)}
+          ${pg.soAdmin ? '<div class="detail-sub" style="margin:2px 0 0;">só admin abre esta tela, mesmo marcada</div>' : ''}
+        </td>
+        <td class="perm-check"><input type="checkbox" ${ligado?'checked':''} ${perfil.papel==='admin'?'disabled':''}
+            onchange="togglePermissaoPerfil('${perfil.id}', 'pag_${pg.tab}', this.checked)"></td>
+      </tr>`;
+      }).join('');
+    }).join('');
+
     // Versão 6.6 — tabela "o que o Visualizador pode ver" (tudo liberado por
     // padrão; o admin desmarca o que não deve aparecer pra essa conta).
     const linhasVer = VISUALIZADOR_CATALOGO.map(v=>{
@@ -9850,14 +9996,15 @@ function renderPerfisAdmin(){
     if(perfil.papel === 'admin'){
       resumo = 'acesso completo';
     } else if(perfil.papel === 'visualizador' || perfil.papel === 'engenharia'){
-      const veem = VISUALIZADOR_CATALOGO.filter(v=> permissoes[v.chave] !== false).length;
-      resumo = `vê ${veem} de ${VISUALIZADOR_CATALOGO.length} áreas` + (perfil.vendedor_nome ? ` · limitado a ${escHtml(perfil.vendedor_nome)}` : '');
+      const veem = TODAS_AS_PAGINAS.filter(pg=> podeAbrirPagina(pg.tab, perfil)).length;
+      resumo = `vê ${veem} de ${TODAS_AS_PAGINAS.length} telas` + (perfil.vendedor_nome ? ` · limitado a ${escHtml(perfil.vendedor_nome)}` : '');
     } else {
       const ligadas = PERMISSOES_CATALOGO.filter(pp=>{
         const v = permissoes[pp.chave];
         return v === true || (v !== false && pp.padraoLigado);
       }).length;
-      resumo = `${ligadas} de ${PERMISSOES_CATALOGO.length} permissões liberadas`;
+      const veem = TODAS_AS_PAGINAS.filter(pg=> podeAbrirPagina(pg.tab, perfil)).length;
+      resumo = `vê ${veem} de ${TODAS_AS_PAGINAS.length} telas · ${ligadas} de ${PERMISSOES_CATALOGO.length} ações liberadas`;
     }
     return `
     <div class="perfil-card">
@@ -9883,23 +10030,25 @@ function renderPerfisAdmin(){
           </select>
         </div>
       </div>
-      ${!aberto ? '' : perfil.papel==='admin' ? '<div class="detail-sub" style="margin:0;">Administrativo já tem acesso completo — permissões abaixo não se aplicam.</div>' :
-        (perfil.papel==='visualizador' || perfil.papel==='engenharia') ? `
-      <div class="detail-sub" style="margin:0 0 10px;">
+      ${!aberto ? '' : perfil.papel==='admin' ? '<div class="detail-sub" style="margin:0;">Administrativo já tem acesso completo — as permissões abaixo não se aplicam.</div>' : `
+      <div class="detail-sub" style="margin:0 0 12px;">
         ${perfil.papel==='engenharia'
-          ? 'Engenharia já pode, por conta do papel: <strong>marcar a instrução de processo</strong>, mexer no <strong>cadastro de itens</strong> (discos/fundidos, com desenho e foto) e corrigir os <strong>campos de engenharia de um item já lançado</strong>. Pedido, nota, saída, cliente, valor, quantidade e prazo continuam fora do alcance dela.'
-          : 'Visualizador(a) nunca altera nada no sistema — as ações de escrita ficam bloqueadas por conta do papel, não precisam ser marcadas aqui.'}
-        O que dá pra escolher aqui é <strong>o que essa pessoa enxerga</strong>. Tudo vem liberado; desmarque o que ela não deve ver.
-        ${perfil.papel==='visualizador' ? `Se você escolher um <strong>vendedor vinculado</strong> no campo acima, ela passa a ver só os pedidos, saídas e relatórios daquele vendedor${perfil.vendedor_nome ? ` — hoje: <strong>${escHtml(perfil.vendedor_nome)}</strong>` : ' (hoje: a empresa inteira)'}.` : ''}
+          ? 'Conta de Engenharia: ela já pode marcar a instrução de processo e mexer no cadastro de itens por conta do papel.'
+          : perfil.papel==='visualizador'
+          ? 'Conta de visualização: ela nunca altera nada, por conta do papel — a segunda tabela não se aplica.'
+          : 'Primeiro quadro: as telas que esta pessoa enxerga. Segundo quadro: o que ela pode fazer dentro delas.'}
+        ${perfil.papel==='visualizador' ? 'Se você escolher um <strong>vendedor vinculado</strong> no campo acima, ela passa a ver só os pedidos, saídas e relatórios daquele vendedor.' : ''}
       </div>
+      ${herdadas === 0 ? '' : `<div class="detail-sub" style="margin:0 0 6px;">${herdadas === TODAS_AS_PAGINAS.length ? 'Nenhuma tela foi marcada ainda nesta conta' : herdadas + ' tela(s) ainda sem marca própria'} — as caixinhas abaixo mostram o que ela já enxerga hoje, herdado da configuração anterior. Marcar ou desmarcar qualquer uma grava a escolha.</div>`}
       <table class="perm-tabela">
-        <thead><tr><th>Pode ver</th><th style="text-align:center;">Liberado</th></tr></thead>
-        <tbody>${linhasVer}</tbody>
-      </table>` : `
-      <table class="perm-tabela">
-        <thead><tr><th>Ação</th><th style="text-align:center;">Liberado</th></tr></thead>
+        <thead><tr><th>O que esta conta vê</th><th style="text-align:center;">Liberado</th></tr></thead>
+        <tbody>${linhasPaginas}</tbody>
+      </table>
+      ${perfil.papel==='visualizador' ? '' : `
+      <table class="perm-tabela" style="margin-top:20px;">
+        <thead><tr><th>O que esta conta pode fazer</th><th style="text-align:center;">Liberado</th></tr></thead>
         <tbody>${linhasPerm}</tbody>
-      </table>`}
+      </table>`}`}
     </div>`;
   }).join('');
   aplicarIcones(wrap);
@@ -9918,6 +10067,8 @@ async function togglePermissaoPerfil(perfilId, chave, ligado){
   perfil.permissoes = permissoes;
   if(perfilId === currentUser.id) currentProfile.permissoes = permissoes;
   renderPerfisAdmin();   // Versão 9.5: atualiza o "x de y" do cabeçalho do bloco
+  // Versão 9.12: mexeu numa página da PRÓPRIA conta, a barra muda na hora
+  if(perfilId === currentUser.id) aplicarVisibilidadeAbas();
   showToast('Permissão atualizada.');
 }
 // Versão 9.5 — liga/desliga de uma vez todas as permissões de uma aba.
@@ -9941,6 +10092,22 @@ async function togglePermissaoGrupo(perfilId, grupoId, ligado){
   renderPerfisAdmin();
   showToast((ligado ? 'Liberadas' : 'Bloqueadas') + ' as ' + doGrupo.length + ' permissões desse bloco.');
 }
+// Versão 9.12 — liga/desliga todas as telas de uma aba de uma vez.
+async function togglePaginaGrupo(perfilId, nomeGrupo, ligado){
+  const perfil = todosPerfis.find(p=> p.id === perfilId);
+  const grupo = PAGINAS_CATALOGO.find(g=> g.grupo === nomeGrupo);
+  if(!perfil || !grupo) return;
+  const permissoes = Object.assign({}, perfil.permissoes || {});
+  grupo.paginas.forEach(pg=> permissoes['pag_' + pg.tab] = !!ligado);
+  const { error } = await sb.from('profiles').update({ permissoes }).eq('id', perfilId);
+  if(error){ mostrarErroSupabase('Erro ao salvar permissões', error); renderPerfisAdmin(); return; }
+  perfil.permissoes = permissoes;
+  if(perfilId === currentUser.id) currentProfile.permissoes = permissoes;
+  renderPerfisAdmin();
+  aplicarVisibilidadeAbas();
+  showToast((ligado ? 'Liberadas' : 'Bloqueadas') + ' as ' + grupo.paginas.length + ' telas de ' + nomeGrupo + '.');
+}
+
 async function salvarPapelPerfil(perfilId, novoPapel){
   const { error } = await sb.from('profiles').update({ papel: novoPapel }).eq('id', perfilId);
   if(error){ mostrarErroSupabase('Erro ao alterar papel', error); await carregarPerfisAdmin(); return; }
@@ -11777,6 +11944,76 @@ function galeriaArquivosDisponiveis(vendedor, cliente, subpasta){
 function nomeUsuarioAtual(){
   return (currentProfile && (currentProfile.nome || currentProfile.vendedor_nome)) || 'Usuário';
 }
+// ═══════════════════════════════════════════════════════════
+// VERSÃO 9.12 — O HISTÓRICO PASSA A MOSTRAR TUDO
+//
+// Pedido do usuário: "histórico do pedido tem que mostrar absolutamente
+// todas as informações".
+//
+// O buraco não estava na tela (ela já lista tudo que foi gravado, sem
+// limite): estava no que era GRAVADO. A comparação do item olhava seis
+// campos — código, descrição, quantidade, valor, liga e data de entrega.
+// Mexer em peso, parafusos, montagem do disco, modelo de fundido, desenho
+// ou qualquer campo de engenharia virava a linha
+// "Item editado (sem mudança nos campos principais)".
+//
+// Agora a comparação percorre TUDO que está sendo salvo. Campo que não
+// tiver rótulo cadastrado entra com o nome da coluna em vez de sumir — é
+// melhor "Disco area refinadora" do que nada.
+// ═══════════════════════════════════════════════════════════
+const ROTULO_CAMPO_ITEM = {
+  codigo:'Código', descricao:'Descrição', quantidade:'Quantidade',
+  valor_sem_ipi:'Valor sem IPI', liga:'Liga', data_entrega:'Data de entrega',
+  peso:'Peso unitário', valor_kg_unit:'Valor do KG',
+  pronto:'Marcado como pronto', data_pronto:'Data de pronto',
+  parafusos:'Parafusos', disco_id:'Disco do cadastro',
+  disco_polegada:'Polegada do disco', disco_montagem:'Montagem do disco',
+  disco_codigo_modelo:'Código do modelo', disco_refinador:'Modelo do refinador',
+  disco_area_refinadora:'Área refinadora', disco_quantidade_segmentos:'Qtd. de segmentos',
+  disco_discos_por_jogo:'Discos por jogo', disco_extensao:'Extensão',
+  disco_codigo_completo:'Código completo do disco',
+  desenvolvimento:'Em desenvolvimento', desenvolvimento_fotos:'Fotos de desenvolvimento',
+  fundido_material_modelo:'Modelo (madeira/isopor)', fundido_tratamento:'Industrialização da peça',
+  fundido_entrega_modelo:'Entrega do modelo', desenho_arquivos:'Desenhos anexados',
+  peso_qualidade:'Peso medido pela Qualidade', liberado_qtd:'Quantidade liberada pela Qualidade',
+};
+// snake_case -> o nome que o app usa. Só as exceções: o resto é mecânico.
+const CAMPO_APP_EXCECAO = { valor_sem_ipi:'valorSemIPI' };
+function campoDoApp(chaveSnake){
+  return CAMPO_APP_EXCECAO[chaveSnake] || chaveSnake.replace(/_([a-z])/g, (_, c)=> c.toUpperCase());
+}
+function rotuloCampoItem(chaveSnake){
+  return ROTULO_CAMPO_ITEM[chaveSnake] ||
+         chaveSnake.replace(/_/g, ' ').replace(/^./, c=> c.toUpperCase());
+}
+function valorParaHistorico(v){
+  if(v === null || v === undefined) return '';
+  if(typeof v === 'boolean') return v ? 'sim' : 'não';
+  if(Array.isArray(v)) return v.length ? (v.length + ' arquivo(s)') : '';
+  if(typeof v === 'object'){ try{ return JSON.stringify(v); }catch(e){ return ''; } }
+  return String(v).trim();
+}
+// "12800" e 12800.00 são o mesmo valor: não vira linha de histórico à toa.
+function mudouDeVerdade(antes, depois){
+  if(antes === depois) return false;
+  const a = parseFloat(String(antes).replace(',', '.'));
+  const b = parseFloat(String(depois).replace(',', '.'));
+  if(Number.isFinite(a) && Number.isFinite(b) && String(antes) !== '' && String(depois) !== ''){
+    return Math.abs(a - b) > 0.0000001;
+  }
+  return true;
+}
+// A comparação genérica, usada pelo item e por qualquer payload futuro.
+function diffParaHistorico(payload, objetoApp, rotulo, pular){
+  const fora = new Set(['id', 'pedido_id', 'criado_em', 'atualizado', 'atualizado_por'].concat(pular || []));
+  return Object.keys(payload || {}).filter(k=> !fora.has(k)).map(chave=>{
+    const av = valorParaHistorico((objetoApp || {})[campoDoApp(chave)]);
+    const nv = valorParaHistorico(payload[chave]);
+    if(!mudouDeVerdade(av, nv)) return null;
+    return rotuloCampoItem(chave) + rotulo + ': de "' + (av || '-') + '" para "' + (nv || '-') + '"';
+  }).filter(Boolean);
+}
+
 async function registrarHistorico(pedidoDbId, linhas){
   if(!pedidoDbId || !linhas) return;
   const lista = (Array.isArray(linhas) ? linhas : [linhas]).filter(Boolean);
@@ -12449,6 +12686,9 @@ function podeAbrirAba(tab){
   if(tab === 'vendas') return !ehPapelDeLeitura();
   if(tab === 'qualidade') return podeVerQualidade();
   if(tab === 'cadastros-representantes') return isAdmin();
+  // Versão 9.12 — a permissão por página manda. Sem chave gravada,
+  // `podeAbrirPagina` devolve a regra antiga, então nada muda na virada.
+  if(TODAS_AS_PAGINAS.some(pg=> pg.tab === tab)) return podeAbrirPagina(tab);
   const area = AREA_DA_ABA[tab];
   if(!area) return true; // Configurações: sempre (é onde a pessoa troca a própria senha)
   return visualizadorPodeVer(area);
@@ -12653,12 +12893,14 @@ function paginasDoMenu(tab){
   }
   if(tab === 'qualidade' && podeVerQualidade()){
     const lista = [{ rotulo:'Liberações', icone:'check', tab:'qualidade', area:'liberacao' }];
-    if(podeVerCertificadosQualidade()){
+    if(podeVerCertificadosQualidade() && podeAbrirPagina('qualidade:certificados')){
       lista.push({ rotulo:'Certificados', icone:'certificado', tab:'qualidade', area:'certificados' });
     }
     // Versão 9.7/9.8 — decisão do usuário: quem já vê Qualidade vê o Lead Time,
     // sem permissão nova.
-    lista.push({ rotulo:'Lead Time', icone:'relogio', tab:'qualidade', area:'leadtime' });
+    if(podeAbrirPagina('qualidade:leadtime')){
+      lista.push({ rotulo:'Lead Time', icone:'relogio', tab:'qualidade', area:'leadtime' });
+    }
     return lista.length > 1 ? lista : [];
   }
   return [];
@@ -15648,15 +15890,11 @@ async function finalizarAdicionarItemPedido(id){
       // Diff campo a campo (histórico) — itemEmEdicao usa as chaves camelCase
       // do app, `item` usa as chaves snake_case do payload pro Supabase.
       const camposItem = [
-        ['codigo','codigo','Código'], ['descricao','descricao','Descrição'],
-        ['quantidade','quantidade','Quantidade'], ['valorSemIPI','valor_sem_ipi','Valor sem IPI'],
-        ['liga','liga','Liga'], ['dataEntrega','data_entrega','Data de entrega']
+        ['codigo','codigo','Código']
       ];
-      const linhasDiffItem = camposItem.map(([ck,sk,label])=>{
-        const av = (itemEmEdicao[ck]==null?'':String(itemEmEdicao[ck]).trim());
-        const nv = (item[sk]==null?'':String(item[sk]).trim());
-        return av!==nv ? (label + ' do item "' + (item.codigo||itemEmEdicao.codigo||'-') + '": de "' + (av||'-') + '" para "' + (nv||'-') + '"') : null;
-      }).filter(Boolean);
+      // Versão 9.12: percorre TUDO que está sendo salvo, não seis campos.
+      const linhasDiffItem = diffParaHistorico(
+        item, itemEmEdicao, ' do item "' + (item.codigo || itemEmEdicao.codigo || '-') + '"');
       registrarHistorico(p.dbId, linhasDiffItem.length ? linhasDiffItem : ['Item "' + (item.codigo||'-') + '" editado (sem mudança nos campos principais — foto/desenho/engenharia, por exemplo).']);
     }
   } else {
@@ -16832,8 +17070,11 @@ async function salvarDetalhe(id){
     obs_interna: ['obsInterna','Observação interna']
   };
   const linhasDiffPedido = Object.keys(payload).map(chaveSnake=>{
-    const mapa = MAPA_CAMPOS_PEDIDO[chaveSnake];
-    if(!mapa) return null;
+    // Versão 9.12: campo sem rótulo cadastrado entra assim mesmo, com o
+    // nome da coluna. Antes ele era descartado em silêncio — e nenhum
+    // campo novo aparecia no histórico até alguém lembrar deste mapa.
+    const mapa = MAPA_CAMPOS_PEDIDO[chaveSnake] ||
+                 [campoDoApp(chaveSnake), rotuloCampoItem(chaveSnake)];
     const [campoP, label] = mapa;
     let av = p[campoP], nv = payload[chaveSnake];
     if(chaveSnake === 'exportacao'){ av = av ? 'Sim' : 'Não'; nv = nv ? 'Sim' : 'Não'; }
@@ -21632,6 +21873,11 @@ async function qlLancarConfirmado(){
   // Versão 9.8 — a liberação fecha a ordem no Painel de Lead Time.
   // Não trava o lançamento: se falhar, a liberação continua valendo.
   registrarLiberacaoNoLeadTime(itens).catch(e=> console.warn('Lead Time:', e));
+  // Versão 9.12 — a liberação da Qualidade passa a constar no histórico do
+  // pedido. Antes ela só existia do lado da Qualidade: quem abria o pedido
+  // não via em lugar nenhum que a peça tinha sido liberada, por quem e
+  // quando.
+  registrarLiberacaoNoHistoricoDoPedido(itens, cert).catch(e=> console.warn('Histórico da liberação:', e));
   // O aviso sai DEPOIS de tudo gravado: se o e-mail falhar, a liberação não
   // se desfaz — fica marcada como "e-mail pendente" e dá pra reenviar.
   await avisarLiberacaoPorEmail(itens, cert, linhas.map(l=> l.id));
@@ -22049,6 +22295,24 @@ async function anexosDaLiberacao(idsLiberacao){
 // Isto roda contra as tabelas, não contra o painel: a conta da Qualidade não
 // precisa nem ter aberto o Lead Time para a ordem ser fechada.
 // ═══════════════════════════════════════════════════════════
+// Versão 9.12 — uma linha no histórico de cada pedido tocado pela liberação.
+async function registrarLiberacaoNoHistoricoDoPedido(itens, cert){
+  const porPedido = new Map();
+  (itens || []).forEach(it=>{
+    if(!it || !it.pedidoId) return;
+    const linha = 'Qualidade liberou o item "' + (it.itemCod || '-') + '"' +
+      (it.qtd ? (' (qtd ' + it.qtd + ')') : '') +
+      (it.op ? (' — OP ' + it.op) : '') +
+      ' · certificado ' + ((cert && cert.cert) || '-') +
+      (it.pesoLiq ? (' · peso líquido ' + it.pesoLiq + ' kg') : '') +
+      (it.volume ? (' · ' + it.volume + ' embalagem(ns)') : '') + '.';
+    (porPedido.get(it.pedidoId) || porPedido.set(it.pedidoId, []).get(it.pedidoId)).push(linha);
+  });
+  for(const [pedidoDbId, linhas] of porPedido){
+    await registrarHistorico(pedidoDbId, linhas);
+  }
+}
+
 async function registrarLiberacaoNoLeadTime(itens){
   if(!itens || !itens.length) return;
   const hoje = hojeISO();
@@ -22169,9 +22433,11 @@ async function reenviarAvisoLiberacao(grupoId){
 // ---------------------------------------------------------------------------
 let qlAreaAtual = 'liberacao';
 function abrirAreaQualidade(area){
-  const temCert = podeVerCertificadosQualidade();
+  const temCert = podeVerCertificadosQualidade() && podeAbrirPagina('qualidade:certificados');
+  const temLT = podeAbrirPagina('qualidade:leadtime');
   if(area) qlAreaAtual = area;
   if(qlAreaAtual === 'certificados' && !temCert) qlAreaAtual = 'liberacao';
+  if(qlAreaAtual === 'leadtime' && !temLT) qlAreaAtual = 'liberacao';
 
   const nav = document.getElementById('ql-nav');
   if(nav){
@@ -22179,7 +22445,7 @@ function abrirAreaQualidade(area){
       <div class="grupo-aba ${qlAreaAtual==='liberacao'?'active':''}" onclick="abrirAreaQualidade('liberacao')">Liberações</div>
       <div class="grupo-aba ${qlAreaAtual==='certificados'?'active':''}" onclick="abrirAreaQualidade('certificados')">Certificados</div>
     ` : '') + `
-      <div class="grupo-aba ${qlAreaAtual==='leadtime'?'active':''}" onclick="abrirAreaQualidade('leadtime')">Lead Time</div>
+      ${temLT ? `<div class="grupo-aba ${qlAreaAtual==='leadtime'?'active':''}" onclick="abrirAreaQualidade('leadtime')">Lead Time</div>` : ''}
     `;
   }
   const aLib = document.getElementById('ql-area-liberacao');
