@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<!-- APP_VERSION: 9.8 -->
+<!-- APP_VERSION: 9.9 -->
 <!-- A linha acima existe pra ser lida SEM baixar o arquivo inteiro: o app
      busca só o primeiro pedaço deste HTML (ver verificarVersaoPublicada) e
      compara com a versão que está rodando. É assim que um celular com o app
@@ -2097,6 +2097,38 @@
     animation:pilula-entra .22s ease-out;
   }
   .pilula-novidades .ico{ width:16px; height:16px; }
+
+  /* ---- Versão 9.9: o Lead Time ocupa a janela inteira ------------------
+     O painel foi desenhado para 1880px (--wrap-max) e a tabela de ordens
+     pede 1718px só ela. Dentro do .main do app, que para em 1280px menos
+     84px de respiro, ele ficava espremido em 1196px — "muito pequeno",
+     nas palavras do usuário. Enquanto a área está aberta, a página cede a
+     largura; ao sair, tudo volta ao normal (é só a classe no body).
+     --------------------------------------------------------------------- */
+  body.lt-aberto .main{ max-width:none; padding-left:16px; padding-right:16px; }
+  body.lt-aberto .breadcrumb, body.lt-aberto .topbar{ padding-left:4px; }
+  /* o painel já tem título e descrição próprios: o cabeçalho da aba
+     Qualidade só roubava altura em cima dele */
+  body.lt-aberto #tab-qualidade > h1.titulo,
+  body.lt-aberto #tab-qualidade > .subhead,
+  body.lt-aberto #tab-qualidade > .fusao-barra{ display:none; }
+  body.lt-aberto #ql-nav{ margin-bottom:10px; }
+
+  /* ---- o aviso de "não estou salvando no banco" ---- */
+  #lt-raiz .lt-banco-aviso{
+    display:flex; align-items:center; gap:14px; flex-wrap:wrap;
+    margin:0 0 16px; padding:13px 18px; border-radius:12px; line-height:1.55;
+    border:1px solid rgba(239,68,68,.55); background:rgba(239,68,68,.12);
+    color:#fff; font-size:13.5px;
+    font-family:-apple-system,"Segoe UI",system-ui,Roboto,Arial,sans-serif;
+  }
+  #lt-raiz .lt-banco-aviso-txt{ flex:1 1 320px; }
+  #lt-raiz .lt-banco-aviso strong{ color:#fca5a5; }
+  #lt-raiz .lt-banco-aviso-btn{
+    flex:0 0 auto; padding:9px 16px; border-radius:999px; cursor:pointer;
+    border:none; background:#ef4444; color:#fff; font-weight:700; font-size:13px;
+  }
+  #lt-raiz .lt-banco-aviso-btn[disabled]{ opacity:.6; cursor:default; }
   /* Versão 9.6 — o aviso de versão nova fica acima do de novidades e em
      outra cor, pra não ser confundido com ele */
   .pilula-versao{ bottom:102px; background:#2563eb; }
@@ -8623,7 +8655,7 @@
    ═══════════════════════════════════════════════════════════════ */
 // Versão exibida discretamente na barra lateral (ver #brand-version) — só
 // precisa trocar aqui quando lançar uma atualização nova.
-const APP_VERSION = '9.8';
+const APP_VERSION = '9.9';
 const SUPABASE_URL = 'https://chcckzziyrvdyjyxncgv.supabase.co';
 const SUPABASE_ANON_KEY = 'sb_publishable_3DRYi8H-u1HZHpaILRTGFg_rUw4WznA';
 const ANEXOS_BUCKET = 'anexos-pedidos';
@@ -12480,6 +12512,7 @@ function irParaAba(tab){
   // Versão 8.1: e quem só faz liberação (o Luiz) nunca chega a baixar nada
   // disso, porque a tela dele não usa a planilha nem os desenhos.
   if(tab === 'qualidade') abrirAreaQualidade();
+  else document.body.classList.remove('lt-aberto');   // Versão 9.9
   fecharSidebarMobile();
 }
 function atualizarBreadcrumb(tab){
@@ -22037,6 +22070,8 @@ function abrirAreaQualidade(area){
   // Versão 9.7/9.8 — o Lead Time só arranca na primeira vez que alguém abre a
   // área (mesma economia da Qualidade desde a 8.0: quem nunca entra aqui
   // não paga o custo de montar as tabelas nem de desenhar os gráficos).
+  // Versão 9.9 — a área do Lead Time pede a janela inteira
+  document.body.classList.toggle('lt-aberto', qlAreaAtual === 'leadtime');
   if(qlAreaAtual === 'leadtime' && typeof ltIniciar === 'function'){
     try{ ltIniciar(); }catch(e){ console.error('Lead Time não iniciou:', e); }
   }
@@ -25067,8 +25102,8 @@ window.__iniciarQualidade = () => {
 // ===================================================================
 // PAINEL DE LEAD TIME — portado do HTML solto (Versão 9.7)
 //
-// Tudo aqui dentro vive numa IIFE: nenhuma das 1828 variáveis globais
-// do painel encosta no resto do app. Só os 222 nomes abaixo voltam a
+// Tudo aqui dentro vive numa IIFE: nenhuma das 1839 variáveis globais
+// do painel encosta no resto do app. Só os 223 nomes abaixo voltam a
 // ser globais, porque são chamados de dentro de onclick="..." no
 // HTML do próprio módulo.
 // ===================================================================
@@ -38640,8 +38675,8 @@ async function ltIniciar(){
     // aparelho — mas avisando, pra ninguém achar que salvou.
     console.error('Lead Time: não consegui ler o banco.', e);
     loadState();
+    _ltFalhaMotivo = _ltDiagnostico(e);
     _ltMarcarBanco(false, e);
-    try{ showToast('Sem conexão com o banco — mostrando o que está salvo neste aparelho','ti-alert-triangle'); }catch(_){}
   }
   reconciliarMetasEtapas();
   if(MODO_LEITURA) document.body.classList.add('modo-leitura');
@@ -38652,6 +38687,9 @@ async function ltIniciar(){
   siteIniciar();
   try{ anBibIniciarSemanal(); }catch(e){ console.error('Biblioteca semanal:', e); }
   ltLigarTempoReal();
+  // o aviso vermelho entra DEPOIS do renderAll, senão o desenho o apaga
+  if(_ltFalhaMotivo) _ltAviso(_ltFalhaMotivo);
+  ltExportarNoWindow();
 }
 
 
@@ -38718,6 +38756,19 @@ async function _ltTodasAsLinhas(tabela, ordem){
 }
 
 async function ltCarregarDoBanco(){
+  try{
+    return await _ltCarregarDoBancoMesmo();
+  }catch(e){
+    // Qualquer leitura que falhe é diagnosticada e vira aviso na tela. Era
+    // justamente a leitura falhando em silêncio que fazia o painel voltar
+    // pro localStorage sem ninguém notar.
+    _ltFalhaMotivo = _ltDiagnostico(e);
+    _ltAviso(_ltFalhaMotivo);
+    _ltMarcarBanco(false, e);
+    throw e;
+  }
+}
+async function _ltCarregarDoBancoMesmo(){
   const sb = _ltSb();
   if(!sb) throw new Error('Supabase indisponível');
   const [ops, mods, ncs, cfgs, logs] = await Promise.all([
@@ -38745,6 +38796,8 @@ async function ltCarregarDoBanco(){
   _ltRetrato.cfg = _ltTexto(_ltConfigAtual());
   _ltRetrato.logEnviadas = (state.log || []).length;
   _ltPronto = true;
+  _ltFalhaMotivo = null;
+  _ltAviso(null);
 }
 
 function _ltConfigAtual(){
@@ -38790,15 +38843,121 @@ async function _ltGravarColecao(tabela, lista, retrato, montar){
   return mudaram.length + sumiram.length;
 }
 
+// ═══════════════════════════════════════════════════════════
+// VERSÃO 9.9 — GRAVAÇÃO PERDIDA EM SILÊNCIO: NUNCA MAIS
+//
+// O que aconteceu: o Caio importou o backup dele e nada chegou no banco.
+// A causa é esta linha, como ela estava antes:
+//
+//     if(!sb || !_ltPronto || MODO_LEITURA) return;
+//
+// `_ltPronto` só vira true depois de uma leitura bem-sucedida do banco. Se
+// a leitura falhou — e a razão mais comum é a migração ainda não ter sido
+// rodada —, TODA gravação seguinte era descartada ali, com um aviso só no
+// console. O painel continuava mostrando os dados (vindos do localStorage),
+// então quem importou via tudo certo na tela e nada tinha saído do
+// computador dele.
+//
+// Agora: gravação com o banco fora do ar não é engolida. Ela acende um
+// aviso vermelho que não sai da tela, diz o motivo em português e oferece
+// o botão de tentar de novo.
+// ═══════════════════════════════════════════════════════════
+let _ltFalhaMotivo = null;     // diagnóstico da última falha
+let _ltTemPendente = false;    // há alteração local que não subiu
+
+function _ltDiagnostico(e){
+  const msg = String((e && (e.message || e.error_description || e.details)) || e || '');
+  const cod = String((e && e.code) || '');
+  const tudo = msg + ' ' + cod;
+  if(/does not exist|42P01|PGRST205|Could not find the table|schema cache/i.test(tudo)){
+    return { curto: 'As tabelas do Lead Time ainda não existem no banco.',
+             como: 'Rode a migracao_9_8.sql no SQL Editor do Supabase e recarregue a página. Enquanto isso, nada do que for digitado aqui está sendo salvo.' };
+  }
+  if(/permission denied|42501|row-level security|violates row-level/i.test(tudo)){
+    return { curto: 'Esta conta não tem permissão para gravar no Lead Time.',
+             como: 'Em Configurações → permissões, libere o bloco Qualidade para esta conta.' };
+  }
+  if(/Failed to fetch|NetworkError|network|fetch/i.test(tudo)){
+    return { curto: 'Sem conexão com o banco neste momento.',
+             como: 'Confira a internet e clique em "Tentar de novo".' };
+  }
+  return { curto: 'Não consegui falar com o banco.', como: msg || 'Erro desconhecido.' };
+}
+
+// Aviso que NÃO some sozinho. Toast some em 4 segundos e o Caio nem viu —
+// este fica no alto do painel até o problema ser resolvido.
+function _ltAviso(motivo){
+  const raiz = document.getElementById('lt-raiz');
+  if(!raiz) return;
+  let el = document.getElementById('lt-banco-aviso');
+  if(!motivo){ if(el) el.remove(); return; }
+  if(!el){
+    el = document.createElement('div');
+    el.id = 'lt-banco-aviso';
+    el.className = 'lt-banco-aviso';
+    raiz.insertBefore(el, raiz.firstChild);
+  }
+  el.innerHTML =
+    '<div class="lt-banco-aviso-txt"><strong>' + escHtml(motivo.curto) + '</strong> ' +
+    escHtml(motivo.como) +
+    (_ltTemPendente ? ' <strong>O que você alterou ainda está só neste computador.</strong>' : '') +
+    '</div>' +
+    '<button type="button" class="lt-banco-aviso-btn" onclick="ltTentarDeNovo()">Tentar de novo</button>';
+}
+
+// Tenta reconectar. Se o banco estiver vazio e houver dado aqui, pergunta
+// antes de enviar — nunca sobrescreve banco cheio com cópia local.
+async function ltTentarDeNovo(){
+  const btn = document.querySelector('.lt-banco-aviso-btn');
+  if(btn){ btn.disabled = true; btn.textContent = 'Tentando...'; }
+  const localTem = ((state && state.ops) || []).length;
+  try{
+    const antes = JSON.parse(JSON.stringify(state || {}));
+    await ltCarregarDoBanco();
+    _ltFalhaMotivo = null;
+    _ltAviso(null);
+    _ltMarcarBanco(true);
+    const bancoVazio = !(state.ops || []).length;
+    if(bancoVazio && localTem){
+      if(confirm('O banco está vazio e há ' + localTem + ' ordens guardadas neste computador.\n\n' +
+                 'Enviar essas ordens para o banco agora?')){
+        state = antes;
+        loadStateNormalizar();
+        _ltRetrato.ops.clear(); _ltRetrato.modelos.clear(); _ltRetrato.nc.clear();
+        _ltRetrato.cfg = ''; _ltRetrato.logEnviadas = 0;
+        _ltPronto = true;
+        await ltGravarNoBanco();
+      }
+    }
+    renderAll();
+    if(typeof activeTab === 'string') setTab(activeTab);
+  }catch(e){
+    _ltFalhaMotivo = _ltDiagnostico(e);
+    _ltAviso(_ltFalhaMotivo);
+    _ltMarcarBanco(false, e);
+  }finally{
+    if(btn){ btn.disabled = false; btn.textContent = 'Tentar de novo'; }
+  }
+}
+
 async function ltGravarNoBanco(){
   const sb = _ltSb();
-  if(!sb || !_ltPronto || MODO_LEITURA) return;
+  if(MODO_LEITURA) return;
+  if(!sb || !_ltPronto){
+    // NÃO engole mais. Marca que há coisa por subir e grita na tela.
+    _ltTemPendente = true;
+    _ltFalhaMotivo = _ltFalhaMotivo || _ltDiagnostico(new Error('o painel não conseguiu ler o banco ao abrir'));
+    _ltAviso(_ltFalhaMotivo);
+    _ltMarcarBanco(false, new Error(_ltFalhaMotivo.curto));
+    return;
+  }
   if(_ltGravando){ _ltGravarDeNovo = true; return; }
   _ltGravando = true;
+  let _ltEnviados = 0;
   try{
-    await _ltGravarColecao('lead_time_ops', state.ops, _ltRetrato.ops, _ltLinhaOp);
-    await _ltGravarColecao('lead_time_modelos', state.modelos, _ltRetrato.modelos, _ltLinhaModelo);
-    await _ltGravarColecao('lead_time_nc', state.naoConformidades, _ltRetrato.nc, _ltLinhaNc);
+    _ltEnviados += await _ltGravarColecao('lead_time_ops', state.ops, _ltRetrato.ops, _ltLinhaOp);
+    _ltEnviados += await _ltGravarColecao('lead_time_modelos', state.modelos, _ltRetrato.modelos, _ltLinhaModelo);
+    _ltEnviados += await _ltGravarColecao('lead_time_nc', state.naoConformidades, _ltRetrato.nc, _ltLinhaNc);
 
     // o histórico só cresce: manda o que ainda não foi
     const log = state.log || [];
@@ -38820,9 +38979,18 @@ async function ltGravarNoBanco(){
       if(error) throw error;
       _ltRetrato.cfg = cfgTxt;
     }
+    _ltTemPendente = false;
+    _ltFalhaMotivo = null;
+    _ltAviso(null);
     _ltMarcarBanco(true);
+    if(_ltEnviados >= 20){
+      try{ showToast(_ltEnviados + ' registros salvos no banco da Prometals','ti-database'); }catch(e2){}
+    }
   }catch(e){
     console.error('Lead Time: não consegui gravar no banco.', e);
+    _ltTemPendente = true;
+    _ltFalhaMotivo = _ltDiagnostico(e);
+    _ltAviso(_ltFalhaMotivo);
     _ltMarcarBanco(false, e);
   }finally{
     _ltGravando = false;
@@ -38992,6 +39160,10 @@ function ltLigarTempoReal(){
 // Tudo que não está aqui continua invisível para o resto do app.
 window.LT = {
   iniciar: ltIniciar,
+  tentarDeNovo: ltTentarDeNovo,
+  falha: ()=> _ltFalhaMotivo,
+  pendente: ()=> _ltTemPendente,
+  desconectar: ()=>{ _ltPronto = false; },   // usado só pelos testes
   carregar: ltCarregarDoBanco,
   salvar: saveState,
   estado: ()=> state,
@@ -39000,10 +39172,16 @@ window.LT = {
   anexoGravar, anexoLer, anexoApagar,
 };
 
+// O aviso é desenhado com HTML e precisa chamar ltTentarDeNovo() por
+// onclick — logo, essa única função tem de ser global, como as outras 222
+// que o painel já chama por atributo.
+function ltExportarNoWindow(){ window.ltTentarDeNovo = ltTentarDeNovo; }
+ltExportarNoWindow();
+
 
 
 // os nomes que o HTML do módulo chama por atributo
-Object.assign(window, { _abrirRegJS, _anJs, _cardTecla, _cmpFocar, abrirApresentacao, abrirBibliotecaAn, abrirCasoBib, abrirCompletarModelo, abrirCompletarOP, abrirDesvios, abrirDetalheModelo, abrirDetalheOP, abrirLibRefugoForm, abrirLinkDoc, abrirLinkDocOP, abrirNovaNC, abrirOpsSegmento, abrirPedidoNaLista, abrirReplanejar, abrirRespPadrao, addAcaoResp, addLiberacao, addModelo, addModeloObs, addModeloTratResp, addNaoConformidade, addNcAcaoResp, addNcObs, addObsProd, addOp, addRefugoLib, addRemessaExt, addRespPadrao, anAddParticipante, anAdicionarItem, anAplicarRoteiro, anBibAdd, anBibCasoAbrir, anBibFiltrarCasos, anBibFixar, anBibRemover, anEditarItem, anIncluirSugestao, anPrincipal, anRefazer, anRemParticipante, anRemoverItem, anRestaurar, anRotRemover, anSalvarRoteiro, anSetCampo, anUsarMelhoria, anUsarRaiz, anexarDocNC, anexarDocumento, aplicarClientePedido, apresCliquePalco, apresImprimir, apresIr, apresIrMes, apresMudarMes, apresPreto, apresTelaCheia, apresZerarCrono, askDelete, atualizarUnidadeQtd, autoSizeDesc, avisarNCItem, changeMeta, checarItemManutencao, checarItemNC, closeModal, cmpApontar, cmpMotivo, cmpObsModelo, cmpTirarMotivo, concluirAcao, concluirNC, concluirTratModelo, confirmDelete, confirmarCadastroComNC, copiarEmissaoParaProd, definirUsuario, digitandoDocLink, editRespPadrao, esc, exportCSV, exportData, fecharApresentacao, fecharAvisoNCCadastro, fecharBibliotecaAn, fecharDetalhe, fecharLibRefugoForm, fecharModalChave, fecharNCHist, fecharReplanejar, fecharRespPadrao, handleSearch, importFromFile, imprimirCasoBib, imprimirIpLista, imprimirIpUnico, imprimirJustificativa, imprimirModeloListaAjustados, imprimirModeloListaManut, imprimirModeloUnico, imprimirNcLista, imprimirNcUnico, imprimirOpsAbertas, ipFilterSet, irAba, irMesAnterior, irParaAcao, irParaMesHist, irParaModelo, irParaNC, limparAjustadosFiltro, limparDataFiltro, limparDesvios, limparLog, limparManutFiltro, limparNcFiltro, mudarMesHist, reabrirAcao, reabrirNC, reabrirTratModelo, registrarRetornoExt, removeAcaoResp, removeLiberacao, removeModeloObs, removeModeloTratResp, removeNcAcaoResp, removeNcObs, removeObsProd, removeRefugoLib, removeRespPadrao, removerModelo, removerNC, removerRemessaExt, salvarChaveModal, salvarReplanejar, setAcao, setAcaoPrazo, setAcaoResp, setAjustadosFiltro, setBalFlag, setCliente, setClienteFiltro, setCodigo, setDataFiltro, setDescricao, setDocLink, setDocObs, setDocProto, setEngCheg, setEngFlag, setEngPrazo, setEngSaiu, setExtQtd, setFechamento, setHistMotivo, setHistParetoMetrica, setHistParetoPeriodo, setItem, setJustificativa, setLibParcial, setLibRefugoNao, setManutFiltro, setMetaTotal, setModeloCampo, setModeloPrazo, setModeloTratCampo, setModeloTratResp, setNcAcao, setNcAcaoPrazo, setNcAcaoResp, setNcCampo, setNcFiltro, setOpsFilter, setPedido, setPrazo, setProd, setProgramada, setProtoAprov, setProtoAprovFinal, setProtoFlag, setProtoInspecaoEm, setProtoReprovadoEm, setProtoRetornoProtEm, setQtdTotal, setRemessaCampo, setRiscoFiltro, setSegmento, setTTFlag, setTab, sincronizarAgora, siteSubir, sugerirPrazo, teclaBusca, testarConexao, toggleAnalise, toggleBalFields, toggleEngFields, toggleEtapasDetalhe, toggleHistExplica, toggleHistorico, toggleJustCat, toggleLibFields, toggleLibRefugoAdd, toggleManutObs, toggleNcMotivo, toggleNcMotivoRascunho, toggleNcObs, toggleObsProd, toggleProtoFechado, toggleReleases, toggleRemessas, toggleTTFields, toggleTela, updateEtapaValor, verConcluidasDaBusca, ltIniciar });
+Object.assign(window, { _abrirRegJS, _anJs, _cardTecla, _cmpFocar, abrirApresentacao, abrirBibliotecaAn, abrirCasoBib, abrirCompletarModelo, abrirCompletarOP, abrirDesvios, abrirDetalheModelo, abrirDetalheOP, abrirLibRefugoForm, abrirLinkDoc, abrirLinkDocOP, abrirNovaNC, abrirOpsSegmento, abrirPedidoNaLista, abrirReplanejar, abrirRespPadrao, addAcaoResp, addLiberacao, addModelo, addModeloObs, addModeloTratResp, addNaoConformidade, addNcAcaoResp, addNcObs, addObsProd, addOp, addRefugoLib, addRemessaExt, addRespPadrao, anAddParticipante, anAdicionarItem, anAplicarRoteiro, anBibAdd, anBibCasoAbrir, anBibFiltrarCasos, anBibFixar, anBibRemover, anEditarItem, anIncluirSugestao, anPrincipal, anRefazer, anRemParticipante, anRemoverItem, anRestaurar, anRotRemover, anSalvarRoteiro, anSetCampo, anUsarMelhoria, anUsarRaiz, anexarDocNC, anexarDocumento, aplicarClientePedido, apresCliquePalco, apresImprimir, apresIr, apresIrMes, apresMudarMes, apresPreto, apresTelaCheia, apresZerarCrono, askDelete, atualizarUnidadeQtd, autoSizeDesc, avisarNCItem, changeMeta, checarItemManutencao, checarItemNC, closeModal, cmpApontar, cmpMotivo, cmpObsModelo, cmpTirarMotivo, concluirAcao, concluirNC, concluirTratModelo, confirmDelete, confirmarCadastroComNC, copiarEmissaoParaProd, definirUsuario, digitandoDocLink, editRespPadrao, esc, exportCSV, exportData, fecharApresentacao, fecharAvisoNCCadastro, fecharBibliotecaAn, fecharDetalhe, fecharLibRefugoForm, fecharModalChave, fecharNCHist, fecharReplanejar, fecharRespPadrao, handleSearch, importFromFile, imprimirCasoBib, imprimirIpLista, imprimirIpUnico, imprimirJustificativa, imprimirModeloListaAjustados, imprimirModeloListaManut, imprimirModeloUnico, imprimirNcLista, imprimirNcUnico, imprimirOpsAbertas, ipFilterSet, irAba, irMesAnterior, irParaAcao, irParaMesHist, irParaModelo, irParaNC, limparAjustadosFiltro, limparDataFiltro, limparDesvios, limparLog, limparManutFiltro, limparNcFiltro, ltTentarDeNovo, mudarMesHist, reabrirAcao, reabrirNC, reabrirTratModelo, registrarRetornoExt, removeAcaoResp, removeLiberacao, removeModeloObs, removeModeloTratResp, removeNcAcaoResp, removeNcObs, removeObsProd, removeRefugoLib, removeRespPadrao, removerModelo, removerNC, removerRemessaExt, salvarChaveModal, salvarReplanejar, setAcao, setAcaoPrazo, setAcaoResp, setAjustadosFiltro, setBalFlag, setCliente, setClienteFiltro, setCodigo, setDataFiltro, setDescricao, setDocLink, setDocObs, setDocProto, setEngCheg, setEngFlag, setEngPrazo, setEngSaiu, setExtQtd, setFechamento, setHistMotivo, setHistParetoMetrica, setHistParetoPeriodo, setItem, setJustificativa, setLibParcial, setLibRefugoNao, setManutFiltro, setMetaTotal, setModeloCampo, setModeloPrazo, setModeloTratCampo, setModeloTratResp, setNcAcao, setNcAcaoPrazo, setNcAcaoResp, setNcCampo, setNcFiltro, setOpsFilter, setPedido, setPrazo, setProd, setProgramada, setProtoAprov, setProtoAprovFinal, setProtoFlag, setProtoInspecaoEm, setProtoReprovadoEm, setProtoRetornoProtEm, setQtdTotal, setRemessaCampo, setRiscoFiltro, setSegmento, setTTFlag, setTab, sincronizarAgora, siteSubir, sugerirPrazo, teclaBusca, testarConexao, toggleAnalise, toggleBalFields, toggleEngFields, toggleEtapasDetalhe, toggleHistExplica, toggleHistorico, toggleJustCat, toggleLibFields, toggleLibRefugoAdd, toggleManutObs, toggleNcMotivo, toggleNcMotivoRascunho, toggleNcObs, toggleObsProd, toggleProtoFechado, toggleReleases, toggleRemessas, toggleTTFields, toggleTela, updateEtapaValor, verConcluidasDaBusca, ltIniciar });
 })();
 
 </script>

@@ -18,7 +18,9 @@
 // Qualidade (ainda em prévia, salvando no aparelho).
 // v8 — Versão 9.8: o Painel de Lead Time passou a viver no banco
 // (migracao_9_8.sql). Deixou de ser "um por aparelho".
-const CACHE_VERSION = 'v8';
+// v9 — Versão 9.9: gravação do Lead Time não é mais engolida quando o
+// banco está fora do ar, e o painel ocupa a janela inteira.
+const CACHE_VERSION = 'v9';
 const CACHE_NAME = 'pedidos-prometals-' + CACHE_VERSION;
 
 const ARQUIVOS_DO_APP = [
