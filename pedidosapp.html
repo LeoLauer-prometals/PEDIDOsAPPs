@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<!-- APP_VERSION: 9.12 -->
+<!-- APP_VERSION: 9.13 -->
 <!-- A linha acima existe pra ser lida SEM baixar o arquivo inteiro: o app
      busca só o primeiro pedaço deste HTML (ver verificarVersaoPublicada) e
      compara com a versão que está rodando. É assim que um celular com o app
@@ -8689,7 +8689,7 @@
    ═══════════════════════════════════════════════════════════════ */
 // Versão exibida discretamente na barra lateral (ver #brand-version) — só
 // precisa trocar aqui quando lançar uma atualização nova.
-const APP_VERSION = '9.12';
+const APP_VERSION = '9.13';
 const SUPABASE_URL = 'https://chcckzziyrvdyjyxncgv.supabase.co';
 const SUPABASE_ANON_KEY = 'sb_publishable_3DRYi8H-u1HZHpaILRTGFg_rUw4WznA';
 const ANEXOS_BUCKET = 'anexos-pedidos';
@@ -16210,15 +16210,35 @@ function renderItensNota(){
 // Nada sobe de novo: o arquivo já está no Storage, e a nota só passa a
 // apontar para o mesmo caminho. Quem fatura pode tirar antes de salvar, se
 // aquela foto não servir.
+// Versão 9.13 — SÓ as fotos da ÚLTIMA liberação daquele item.
+//
+// O filtro era `item_id` e nada mais. Item entregue em duas parcelas tem duas
+// liberações, cada uma com a sua foto, e a nota da segunda vinha com a foto da
+// primeira — foi exatamente o que aconteceu no PV 1214. Agora o app agrupa por
+// liberação, fica com a mais recente e escreve a data no nome, pra quem fatura
+// enxergar de que embarque é a foto que está anexando.
 async function fotosDaLiberacaoDoItem(itemId){
   if(!itemId) return [];
   try{
     const { data, error } = await sb.from('qualidade_fotos')
-      .select('path, nome, categoria').eq('item_id', itemId);
+      .select('path, nome, categoria, liberacao_id, criado_em').eq('item_id', itemId);
     if(error) throw error;
-    return (data||[]).map(f=>({
+    const fotos = data || [];
+    if(!fotos.length) return [];
+    // a liberação mais recente entre as que têm foto deste item
+    const quando = new Map();
+    fotos.forEach(f=>{
+      const t = Date.parse(f.criado_em || '') || 0;
+      const k = f.liberacao_id || '(sem)';
+      if(!quando.has(k) || t > quando.get(k)) quando.set(k, t);
+    });
+    let alvo = null, maior = -1;
+    quando.forEach((t, k)=>{ if(t >= maior){ maior = t; alvo = k; } });
+    const daUltima = fotos.filter(f=> (f.liberacao_id || '(sem)') === alvo);
+    const dia = maior ? formatarDataBR(new Date(maior).toISOString().slice(0,10)) : '';
+    return daUltima.map(f=>({
       path: f.path,
-      nome: 'Qualidade · ' + (f.nome || 'foto'),
+      nome: 'Qualidade' + (dia ? ' ' + dia : '') + ' · ' + (f.nome || 'foto'),
       tipo: tipoArquivoPorNome(f.path),
     }));
   }catch(e){
@@ -20922,9 +20942,9 @@ function qlItemHtml(it, i){
       <label class="ql-check"><input type="checkbox" ${it.conferencias[c.id]?'checked':''} onchange="qlConferencia(${i},'${c.id}',this.checked)"> ${escHtml(c.rotulo)}</label>`).join('')}
 
     <div class="ql-secao">Fotos</div>
-    ${fotoCaixa ? `<div class="detail-sub ql-aviso-foto">Este item já tem foto da caixa no cadastro — não precisa tirar nem registrar de novo.</div>` : ''}
+    ${fotoCaixa ? `<div class="detail-sub ql-aviso-foto">Este código já tem foto no cadastro do item. Tire a foto desta caixa do mesmo jeito: ela é a deste embarque, vai no e-mail e na pasta do PV. O cadastro continua com a foto que já tem.</div>` : ''}
     <div class="ql-fotos">
-      ${QL_CATEGORIAS.filter(c=> c.id !== 'caixa' || !fotoCaixa).map(c=>`
+      ${QL_CATEGORIAS.map(c=>`
         <label class="ql-foto">
           <span>${escHtml(c.rotulo)}</span>
           <input type="file" accept="image/*" capture="environment" multiple onchange="qlFotoEscolhida(${i},'${c.id}',this)">
@@ -21493,18 +21513,30 @@ async function qlRecuperarFotosPerdidas(){
 
 async function qlEnviarFotos(i, liberacaoId, item){
   const enviadas = [];
+  const relatorio = { subiram: 0, gravadas: 0, falhas: [] };
   const alvos = QL_CATEGORIAS.map(c=> ({ chave: c.id, categoria: c.id, rotulo: c.rotulo }))
     .concat((item.extras||[]).map((ex, k)=> ({ chave: 'extra' + k, categoria: 'outra', rotulo: ex.rotulo || 'Foto' })));
 
   for(const alvo of alvos){
     const arquivos = qlArquivos[i + ':' + alvo.chave] || [];
     for(const f of arquivos){
-      // A foto da caixa é uma por código: se já existe, nem sobe de novo.
-      if(alvo.categoria === 'caixa' && fotoDaCaixaDoCodigo(item.itemCod)) continue;
+      // Versão 9.13 — ANTES havia aqui um `continue` que jogava fora a foto
+      // da caixa quando o código já tinha uma no cadastro. A intenção da 8.3
+      // era boa (não refazer o retrato do item), mas o efeito era outro: a
+      // liberação de um item repetido ficava sem foto nenhuma, e por isso o
+      // e-mail saía sem anexo e o faturamento puxava a foto da vez anterior.
+      // Agora toda foto tirada sobe. O cadastro do item continua protegido
+      // em `fotoDaLiberacaoNoCadastro`, que só preenche o que está vazio.
       const ext = (f.name.split('.').pop() || 'jpg').toLowerCase();
       const caminho = 'qualidade/' + liberacaoId + '/' + alvo.categoria + '/' + Date.now() + '-' + Math.random().toString(36).slice(2,8) + '.' + ext;
       const { error } = await sb.storage.from(ANEXOS_BUCKET).upload(caminho, f, { upsert:false });
-      if(error){ console.error('Foto não enviada:', error); showToast('Uma foto não subiu: ' + error.message); continue; }
+      if(error){
+        console.error('Foto não enviada:', error);
+        showToast('Uma foto não subiu: ' + error.message, 9000);
+        relatorio.falhas.push((f.name || 'foto') + ' — não subiu: ' + error.message);
+        continue;
+      }
+      relatorio.subiram++;
       enviadas.push({
         liberacao_id: liberacaoId, item_id: item.itemId || null,
         // Versão 8.3: SÓ a foto na caixa carrega o código do item — é ela, e
@@ -21549,8 +21581,13 @@ async function qlEnviarFotos(i, liberacaoId, item){
     await qlFotosParaGaleriaDoPedido(item, enviadas);
     await fotoDaLiberacaoNoCadastro(item, enviadas);
     copiarFotosParaOneDrive((gravadas||[]).map(f=> f.id));
+    relatorio.gravadas = gravadas.length;
+    relatorio.falhas = relatorio.falhas.concat(recusadas.map(r=> r.nome + ' — ' + r.motivo));
   }
-  return enviadas.length;
+  // Versão 9.13 — quem chama precisa saber o que aconteceu com as fotos, pra
+  // poder avisar antes do e-mail sair. Antes só voltava um número, e o que
+  // deu errado ficava no console.
+  return relatorio;
 }
 
 // Versão 8.7 — a foto da liberação vira a foto do item no cadastro.
@@ -21660,8 +21697,14 @@ function copiarFotosParaOneDrive(ids){
 // mesmo caminho no Storage.
 async function qlFotosParaGaleriaDoPedido(item, enviadas){
   if(!item.pedidoId) return;                       // sem PV vinculado não há pasta
-  const p = pedidos.find(x=> x.dbId === item.pedidoId);
-  if(!p) return;
+  // Versão 9.13 — `pedidos` é a lista FILTRADA da tela (status, vendedor, o
+  // que o filtro de cima estiver pedindo). Pedido que não estivesse nela
+  // fazia a função desistir aqui, calada: a foto ficava só em
+  // `qualidade_fotos` e nunca chegava na galeria do PV nem na pasta do
+  // OneDrive. `pedidosTodos` é a lista inteira.
+  const p = (typeof pedidosTodos !== 'undefined' ? pedidosTodos.find(x=> x.dbId === item.pedidoId) : null)
+            || pedidos.find(x=> x.dbId === item.pedidoId);
+  if(!p){ console.warn('Foto da Qualidade: pedido', item.pedidoId, 'não está carregado — não foi pra galeria.'); return; }
   const payload = enviadas.map(f=>({
     vendedor: (p.vendedor || '(sem vendedor)').trim(),
     cliente: (p.nomeCliente || '(sem cliente)').trim(),
@@ -21803,8 +21846,43 @@ async function qlLancar(){
     showToast('Falta preencher — ' + faltando[0] + (faltando.length>1 ? ' (e mais ' + (faltando.length-1) + ')' : ''), 6000);
     return;
   }
-  confirmarAcao('Lançar esta liberação? Um certificado novo vai ser criado para o Caio, já numerado.',
-    ()=> qlLancarConfirmado(), { textoSim:'Lançar', textoNao:'Cancelar' });
+  // Versão 9.13 — liberação sem foto é quase sempre engano, e só se descobre
+  // dias depois, quando alguém precisa da foto. Aqui dá pra voltar e tirar.
+  const semFoto = await qlItensSemFoto();
+  const aviso = semFoto.length
+    ? (semFoto.length === 1
+        ? 'A ' + semFoto[0] + ' vai sair SEM FOTO — o e-mail e a pasta do PV ficam sem imagem. Lançar assim mesmo?'
+        : semFoto.length + ' liberações vão sair SEM FOTO (' + semFoto.join(', ') + '). Lançar assim mesmo?')
+    : 'Lançar esta liberação? Um certificado novo vai ser criado para o Caio, já numerado.';
+  confirmarAcao(aviso, ()=> qlLancarConfirmado(),
+    { textoSim: semFoto.length ? 'Lançar sem foto' : 'Lançar', textoNao:'Voltar e tirar a foto' });
+}
+
+// Quais liberações desta tela não têm foto NENHUMA — nem escolhida agora, nem
+// já gravada antes (caso de rascunho salvo noutro dia).
+async function qlItensSemFoto(){
+  const candidatos = [];
+  qlEdicao.itens.forEach((it, i)=>{
+    const temAgora = Object.keys(qlArquivos).some(k=> k.startsWith(i + ':') && (qlArquivos[k]||[]).length);
+    if(!temAgora) candidatos.push({ i, id: it.id || null });
+  });
+  if(!candidatos.length) return [];
+  const ids = candidatos.map(c=> c.id).filter(Boolean);
+  let comFoto = new Set();
+  if(ids.length){
+    try{
+      const { data, error } = await sb.from('qualidade_fotos').select('liberacao_id').in('liberacao_id', ids);
+      if(error) throw error;
+      (data||[]).forEach(r=> comFoto.add(r.liberacao_id));
+    }catch(e){
+      // Não dá pra conferir: melhor não travar o lançamento por isso.
+      console.warn('Não consegui conferir as fotos já gravadas:', e);
+      return [];
+    }
+  }
+  return candidatos.filter(c=> !c.id || !comFoto.has(c.id))
+                   .map(c=> 'liberação ' + String(c.i + 1).padStart(2, '0'));
+
 }
 
 async function qlLancarConfirmado(){
@@ -21860,7 +21938,17 @@ async function qlLancarConfirmado(){
   if(errLib){ mostrarErroSupabase('Erro ao gravar a liberação', errLib); return; }
 
   // 4) fotos e histórico
-  for(let i=0;i<itens.length;i++){ await qlEnviarFotos(i, linhas[i].id, itens[i]); }
+  // Versão 9.13 — junta o que aconteceu com as fotos de todos os itens, pra
+  // o aviso sair dizendo a verdade sobre elas.
+  const relatorioFotos = { subiram: 0, gravadas: 0, falhas: [] };
+  for(let i=0;i<itens.length;i++){
+    const r = await qlEnviarFotos(i, linhas[i].id, itens[i]);
+    if(r && typeof r === 'object'){
+      relatorioFotos.subiram += r.subiram || 0;
+      relatorioFotos.gravadas += r.gravadas || 0;
+      relatorioFotos.falhas = relatorioFotos.falhas.concat(r.falhas || []);
+    }
+  }
   await sb.from('qualidade_historico').insert(linhas.map(l=>({
     liberacao_id: l.id, quem: currentUser ? currentUser.id : null,
     quem_nome: (currentProfile && currentProfile.nome) || null,
@@ -21880,7 +21968,7 @@ async function qlLancarConfirmado(){
   registrarLiberacaoNoHistoricoDoPedido(itens, cert).catch(e=> console.warn('Histórico da liberação:', e));
   // O aviso sai DEPOIS de tudo gravado: se o e-mail falhar, a liberação não
   // se desfaz — fica marcada como "e-mail pendente" e dá pra reenviar.
-  await avisarLiberacaoPorEmail(itens, cert, linhas.map(l=> l.id));
+  await avisarLiberacaoPorEmail(itens, cert, linhas.map(l=> l.id), relatorioFotos);
   await carregarLiberacoes();
   fecharLiberacao();
 }
@@ -22082,10 +22170,15 @@ function qlePesoEmbalagem(it){
 function montarEmailLiberacao(itens, cert, quem, fotos){
   const f = fotos || { anexos: 0, deixadas: [], porItem: [] };
   const porItem = f.porItem || [];
+  // Versão 9.13 — "sem foto" agora é dito. Antes, liberação sem foto nenhuma
+  // produzia uma frase vazia: o aviso saía idêntico a um aviso normal, só que
+  // sem anexo, e ninguém reparava até alguém precisar da foto.
   const linhaFotos = f.anexos
     ? (f.anexos === 1 ? 'Vai 1 foto anexada.' : 'Vão ' + f.anexos + ' fotos anexadas.') +
       ((f.deixadas||[]).length ? ' Outras ' + f.deixadas.length + ' não couberam no e-mail e estão na galeria do pedido.' : '')
-    : ((f.deixadas||[]).length ? 'As fotos não couberam no e-mail — estão na galeria do pedido.' : '');
+    : ((f.deixadas||[]).length ? 'As fotos não couberam no e-mail — estão na galeria do pedido.'
+                              : 'ATENÇÃO: esta liberação saiu SEM FOTO.');
+  const falhasFoto = (f.falhas || []);
   const d = new Date();
   const quando = d.toLocaleDateString('pt-BR') + ' às ' + d.toLocaleTimeString('pt-BR', { hour:'2-digit', minute:'2-digit' });
 
@@ -22111,7 +22204,10 @@ function montarEmailLiberacao(itens, cert, quem, fotos){
         (itens.length > 1 ? itens.length + ' itens' : 'um item') + ' em ' + escHtml(quando) + '.</div>' +
       '<div style="color:#FFFFFF; font-size:11pt; margin-top:9px;">Certificado <b style="color:#F07A1F;">' +
         escHtml(cert.cert) + '</b></div>' +
-      (linhaFotos ? '<div style="color:#AFC0D2; font-size:10pt; margin-top:6px;">' + escHtml(linhaFotos) + '</div>' : '') +
+      (linhaFotos ? '<div style="' + (f.anexos ? 'color:#AFC0D2;' : 'color:#FFD2A6; font-weight:bold;') +
+        ' font-size:10pt; margin-top:6px;">' + escHtml(linhaFotos) + '</div>' : '') +
+      (falhasFoto.length ? '<div style="color:#FFB4A6; font-size:9.5pt; margin-top:4px;">' +
+        escHtml(falhasFoto.length + ' foto(s) tiradas NÃO foram salvas no sistema: ' + falhasFoto[0]) + '</div>' : '') +
       // Versão 9.6 — o aviso carrega a versão do app que o montou. Parece
       // detalhe, mas é o que transforma "o e-mail saiu no layout velho" numa
       // conferência de um segundo: se o número aqui for antigo, o aparelho
@@ -22181,7 +22277,9 @@ function montarEmailLiberacao(itens, cert, quem, fotos){
     (quem || 'A Qualidade') + ' liberou ' + (itens.length > 1 ? itens.length + ' itens' : 'um item') + ' em ' + quando + '.',
     'Certificado ' + cert.cert + '.',
     'app v' + APP_VERSION,
-  ].concat(linhaFotos ? [linhaFotos] : []).concat(['', ''], blocos).join('\n');
+  ].concat(linhaFotos ? [linhaFotos] : [])
+   .concat(falhasFoto.length ? [falhasFoto.length + ' foto(s) tiradas NÃO foram salvas: ' + falhasFoto[0]] : [])
+   .concat(['', ''], blocos).join('\n');
 
   return { html, texto };
 }
@@ -22346,7 +22444,7 @@ async function registrarLiberacaoNoLeadTime(itens){
   }
 }
 
-async function avisarLiberacaoPorEmail(itens, cert, idsLiberacao){
+async function avisarLiberacaoPorEmail(itens, cert, idsLiberacao, relatorioFotos){
   const cfg = qualidadeConfig || {};
   const dest = destinatariosDe('liberacao', (cfg.email_para && String(cfg.email_para).trim()) || QL_EMAIL_PADRAO, cfg.email_cc || '');
   if(cfg.email_ativo === false || !dest.ativo){ await marcarEmailLiberacao(idsLiberacao, 'nao_aplicavel', null); return; }
@@ -22361,7 +22459,8 @@ async function avisarLiberacaoPorEmail(itens, cert, idsLiberacao){
   // `itens` e `idsLiberacao` são listas paralelas (mesmo índice, mesma
   // liberação) — é assim que a foto chega no cartão certo.
   const porItem = (idsLiberacao||[]).map(id=> (porLiberacao||{})[id] || []);
-  const { html, texto } = montarEmailLiberacao(itens, cert, quem, { anexos: anexos.length, deixadas, porItem });
+  const { html, texto } = montarEmailLiberacao(itens, cert, quem,
+    { anexos: anexos.length, deixadas, porItem, falhas: (relatorioFotos && relatorioFotos.falhas) || [] });
   const assunto = 'Liberação da Qualidade — ' + (itens[0] && itens[0].pv ? 'PV ' + itens[0].pv + ' · ' : '') +
                   'certificado ' + cert.cert;
   try{
