@@ -22,7 +22,9 @@
 // banco está fora do ar, e o painel ocupa a janela inteira.
 // v10 — Versão 9.10: a conta de Qualidade passou a poder gravar no Lead
 // Time (a trava de papel do app barrava antes de o pedido sair do navegador).
-const CACHE_VERSION = 'v10';
+// v11 — Versão 9.11: a foto "na caixa" não derruba mais todas as fotos da
+// liberação, e as que ficaram órfãs no Storage podem ser recuperadas.
+const CACHE_VERSION = 'v11';
 const CACHE_NAME = 'pedidos-prometals-' + CACHE_VERSION;
 
 const ARQUIVOS_DO_APP = [

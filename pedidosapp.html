@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<!-- APP_VERSION: 9.10 -->
+<!-- APP_VERSION: 9.11 -->
 <!-- A linha acima existe pra ser lida SEM baixar o arquivo inteiro: o app
      busca só o primeiro pedaço deste HTML (ver verificarVersaoPublicada) e
      compara com a versão que está rodando. É assim que um celular com o app
@@ -8592,6 +8592,15 @@
         </div>
 
         <div class="panel">
+          <h2 class="secao">Fotos da Qualidade perdidas</h2>
+          <div class="detail-sub" style="margin-bottom:10px;">Até a versão 9.11, uma foto da categoria <strong>&quot;na caixa&quot;</strong> fazia o banco recusar <strong>todas</strong> as fotos daquela liberação — mas o arquivo já tinha subido. Este botão reencontra esses arquivos no Storage, refaz os registros e manda pro OneDrive. Pode rodar quantas vezes quiser; só cria o que falta e nunca apaga nada. <strong>Rode a migracao_9_11.sql antes.</strong></div>
+          <div id="qrf-situacao" class="detail-sub" style="margin:0 0 10px;">—</div>
+          <div class="actions-row">
+            <button class="btn small" type="button" id="qrf-btn" onclick="qlRecuperarFotosPerdidas()">Procurar e recuperar</button>
+          </div>
+        </div>
+
+        <div class="panel">
           <h2 class="secao">Arquivos no OneDrive</h2>
           <div class="detail-sub" style="margin-bottom:10px;">Arquivo novo vai sozinho pra pasta do PV no OneDrive. Este botão é pro <strong>acervo</strong>: tudo que já estava no aplicativo antes disso existir. Dá pra fechar a página no meio — da próxima vez continua de onde parou.</div>
           <div id="od-situacao" class="detail-sub" style="margin:0 0 10px;">—</div>
@@ -8655,7 +8664,7 @@
    ═══════════════════════════════════════════════════════════════ */
 // Versão exibida discretamente na barra lateral (ver #brand-version) — só
 // precisa trocar aqui quando lançar uma atualização nova.
-const APP_VERSION = '9.10';
+const APP_VERSION = '9.11';
 const SUPABASE_URL = 'https://chcckzziyrvdyjyxncgv.supabase.co';
 const SUPABASE_ANON_KEY = 'sb_publishable_3DRYi8H-u1HZHpaILRTGFg_rUw4WznA';
 const ANEXOS_BUCKET = 'anexos-pedidos';
@@ -21160,6 +21169,87 @@ function qlDesenharFotos(i, categoria){
   const el = document.getElementById('ql-foto-' + i + '-' + categoria);
   if(el) el.innerHTML = qlListaFotosHtml(i, categoria);
 }
+// ═══════════════════════════════════════════════════════════
+// VERSÃO 9.11 — RECUPERAR AS FOTOS QUE FICARAM ÓRFÃS
+//
+// Enquanto a regra de categoria do banco recusava o lote, o arquivo em si
+// JÁ TINHA SUBIDO para o Storage (esse passo nunca falhou). Ficaram
+// arquivos no balde sem linha nenhuma em `qualidade_fotos` — invisíveis
+// para o e-mail, para o OneDrive e para a galeria.
+//
+// Esta rotina varre o balde, compara com o que está registrado e refaz as
+// linhas que faltam. É segura de rodar quantas vezes quiser: só cria o que
+// não existe, e nunca apaga arquivo nenhum.
+//
+// Rode a migracao_9_11.sql ANTES, senão a recuperação esbarra na mesma
+// regra que causou o problema.
+// ═══════════════════════════════════════════════════════════
+async function qlRecuperarFotosPerdidas(){
+  const painel = document.getElementById('qrf-situacao');
+  const diz = (txt)=>{ if(painel) painel.textContent = txt; };
+  const btn = document.getElementById('qrf-btn');
+  if(btn){ btn.disabled = true; btn.textContent = 'Procurando...'; }
+  try{
+    diz('Lendo as pastas do Storage...');
+    const raiz = await sb.storage.from(ANEXOS_BUCKET).list('qualidade', { limit: 1000 });
+    if(raiz.error) throw raiz.error;
+    const liberacoes = (raiz.data || []).filter(e=> !e.id).map(e=> e.name);   // sem id = pasta
+    if(!liberacoes.length){ diz('Nenhuma pasta de liberação encontrada no Storage.'); return; }
+
+    // o que já está registrado
+    const jaTem = new Set();
+    for(let i = 0; i < liberacoes.length; i += 100){
+      const { data } = await sb.from('qualidade_fotos').select('path').in('liberacao_id', liberacoes.slice(i, i + 100));
+      (data || []).forEach(r=> jaTem.add(r.path));
+    }
+
+    const faltando = [];
+    for(const lib of liberacoes){
+      const cats = await sb.storage.from(ANEXOS_BUCKET).list('qualidade/' + lib, { limit: 1000 });
+      for(const c of ((cats.data || []).filter(e=> !e.id))){
+        const arqs = await sb.storage.from(ANEXOS_BUCKET).list('qualidade/' + lib + '/' + c.name, { limit: 1000 });
+        for(const a of ((arqs.data || []).filter(e=> e.id))){
+          const caminho = 'qualidade/' + lib + '/' + c.name + '/' + a.name;
+          if(jaTem.has(caminho)) continue;
+          faltando.push({ liberacao_id: lib, categoria: c.name, path: caminho,
+                          nome: 'Recuperada — ' + a.name,
+                          tipo_arquivo: (a.metadata && a.metadata.mimetype) || null,
+                          tamanho: (a.metadata && a.metadata.size) || null });
+        }
+      }
+      diz('Conferindo ' + lib + '... ' + faltando.length + ' foto(s) perdida(s) até agora.');
+    }
+
+    if(!faltando.length){ diz('Tudo certo: nenhuma foto órfã no Storage.'); return; }
+    diz('Recuperando ' + faltando.length + ' foto(s)...');
+
+    // as liberações precisam existir, senão a chave estrangeira recusa
+    const idsLib = [...new Set(faltando.map(f=> f.liberacao_id))];
+    const existentes = new Set();
+    for(let i = 0; i < idsLib.length; i += 100){
+      const { data } = await sb.from('qualidade_liberacoes').select('id').in('id', idsLib.slice(i, i + 100));
+      (data || []).forEach(r=> existentes.add(r.id));
+    }
+
+    const recuperadas = [], perdidas = [];
+    for(const f of faltando){
+      if(!existentes.has(f.liberacao_id)){ perdidas.push(f.path + ' (liberação apagada)'); continue; }
+      const { data, error } = await sb.from('qualidade_fotos').insert(f).select('id').single();
+      if(error || !data){ perdidas.push(f.path + ' — ' + ((error && error.message) || 'erro')); continue; }
+      recuperadas.push(data.id);
+    }
+    if(recuperadas.length) copiarFotosParaOneDrive(recuperadas);
+    diz(recuperadas.length + ' foto(s) recuperadas e mandadas pro OneDrive.' +
+        (perdidas.length ? ' ' + perdidas.length + ' não deu: ' + perdidas[0] : ''));
+    showToast(recuperadas.length + ' foto(s) recuperadas.', 8000);
+  }catch(e){
+    console.error('Recuperação de fotos:', e);
+    diz('Não consegui: ' + ((e && e.message) || e));
+  }finally{
+    if(btn){ btn.disabled = false; btn.textContent = 'Procurar e recuperar'; }
+  }
+}
+
 async function qlEnviarFotos(i, liberacaoId, item){
   const enviadas = [];
   const alvos = QL_CATEGORIAS.map(c=> ({ chave: c.id, categoria: c.id, rotulo: c.rotulo }))
@@ -21189,8 +21279,32 @@ async function qlEnviarFotos(i, liberacaoId, item){
     }
   }
   if(enviadas.length){
-    const { data: gravadas, error } = await sb.from('qualidade_fotos').insert(enviadas).select('id');
-    if(error) console.error('Fotos não registradas:', error);
+    // Versão 9.11 — ANTES isto era um INSERT só com todas as fotos. Como o
+    // Postgres recusa a instrução inteira quando UMA linha viola uma regra,
+    // bastava uma foto "na caixa" (categoria que a 8.3 criou e que a regra
+    // do banco não conhecia) para NENHUMA foto daquela liberação ser
+    // gravada — nem as válidas. E o erro só ia para o console, então quem
+    // lançava via a foto na tela e seguia.
+    //
+    // Agora vai uma a uma: a que falhar falha sozinha, as outras entram, e
+    // o problema aparece na tela de quem está lançando.
+    const gravadas = [];
+    const recusadas = [];
+    for(const foto of enviadas){
+      const { data, error } = await sb.from('qualidade_fotos').insert(foto).select('id').single();
+      if(error || !data){
+        console.error('Foto não registrada:', foto.nome, error);
+        recusadas.push({ nome: foto.nome, motivo: (error && error.message) || 'motivo desconhecido' });
+        continue;
+      }
+      gravadas.push(data);
+    }
+    if(recusadas.length){
+      const cat = /categoria/i.test(recusadas[0].motivo)
+        ? ' Falta rodar a migracao_9_11.sql no banco.' : '';
+      showToast(recusadas.length + ' foto(s) NÃO foram salvas: ' + recusadas[0].motivo + cat +
+                ' Elas não vão no e-mail nem no OneDrive.', 12000);
+    }
     await qlFotosParaGaleriaDoPedido(item, enviadas);
     await fotoDaLiberacaoNoCadastro(item, enviadas);
     copiarFotosParaOneDrive((gravadas||[]).map(f=> f.id));
