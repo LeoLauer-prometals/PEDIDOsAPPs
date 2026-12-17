@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<!-- APP_VERSION: 9.15 -->
+<!-- APP_VERSION: 9.16 -->
 <!-- A linha acima existe pra ser lida SEM baixar o arquivo inteiro: o app
      busca só o primeiro pedaço deste HTML (ver verificarVersaoPublicada) e
      compara com a versão que está rodando. É assim que um celular com o app
@@ -503,19 +503,40 @@
   .detail-overlay{
     position:fixed; inset:0; background:rgba(4,8,12,.94); backdrop-filter:blur(2px);
     display:flex; align-items:flex-start; justify-content:center;
-    padding:26px 20px 56px; overflow-y:auto; z-index:65;
+    /* Versão 9.16 — a folga de cima saiu do overlay e virou margem do card.
+       Com `padding-top` aqui, sobravam 26px de conteúdo aparecendo ACIMA do
+       cabeçalho grudado; como margem do card, essa faixa rola embora e nada
+       passa por cima. */
+    padding:0 20px 56px; overflow-y:auto; z-index:65;
+    /* Versão 9.16 — "ainda consigo descer a tela atrás mesmo com o card
+       aberto": quando a rolagem do card chega ao fim, o navegador passa a
+       rolagem pra página de baixo. `contain` corta essa passagem. */
+    overscroll-behavior:contain;
   }
+  /* E a trava de verdade: com o card aberto, a página não rola. */
+  body.card-aberto{ overflow:hidden; }
   .detail-card{
     background:var(--bg2); border:1px solid var(--border); border-radius:18px;
     padding:0 36px 34px; width:100%; max-width:min(1280px, 95vw);
+    margin:26px 0 0;
     box-shadow:0 24px 64px rgba(0,0,0,.5);
   }
+  /* Versão 9.16 — o fundo era um degradê que terminava transparente, então
+     o conteúdo rolava e aparecia POR TRÁS do cabeçalho grudado. Agora é
+     sólido, com uma sombra curta pra marcar a separação. */
   .detail-card > .detail-head{
-    position:sticky; top:0; z-index:3; margin:0 -36px 5px; padding:22px 36px 12px;
-    background:linear-gradient(var(--bg2) 78%, rgba(0,0,0,0));
+    position:sticky; top:0; z-index:4; margin:0 -36px 5px; padding:22px 36px 12px;
+    background:var(--bg2);
+    box-shadow:0 6px 10px -8px rgba(0,0,0,.8);
     border-radius:18px 18px 0 0;
   }
-  .detail-card > .detail-tabs{ position:sticky; top:62px; z-index:2; background:var(--bg2); }
+  /* O `top` é calculado em `grudarAbasDoCard()`: a altura do cabeçalho muda
+     com o PV, o chip do tipo e a data, e um número fixo (era 62px) deixava
+     as abas no lugar errado em metade dos pedidos. */
+  .detail-card > .detail-tabs{
+    position:sticky; top:62px; z-index:3; background:var(--bg2);
+    margin-left:-36px; margin-right:-36px; padding-left:36px; padding-right:36px;
+  }
   /* com mais largura, o formulário de duas colunas vira três em tela grande */
   @media (min-width: 1180px){
     .detail-card .grid2{ grid-template-columns:repeat(3, 1fr); }
@@ -1638,7 +1659,7 @@
 
   .toast{
     position:fixed; bottom:24px; right:24px; background:var(--bg2); border:1px solid var(--accent);
-    color:var(--text); padding:12px 19px; border-radius:10px; font-size:13px; z-index:20; opacity:0;
+    color:var(--text); padding:12px 19px; border-radius:10px; font-size:13px; z-index:95; opacity:0;
     box-shadow:var(--shadow-md); transition:opacity .25s;
   }
   .toast.show{opacity:1;}
@@ -1646,9 +1667,13 @@
      que precisam de uma resposta sim/não antes de continuar — ex: "item sem
      desenho, deseja continuar?". Não existia nenhum padrão de modal no app
      até aqui (só o toast, que não tem botões). */
+  /* Versão 9.16 — acima do card do pedido (65). Estava em 60, e por isso a
+     pergunta do desenho aparecia ATRÁS: dava pra ver, não dava pra clicar.
+     Confirmação e aviso são as duas coisas que nunca podem ficar embaixo de
+     nada, porque é por elas que o app fala. */
   .confirm-overlay{
     position:fixed; inset:0; background:rgba(0,0,0,.55); display:none;
-    align-items:center; justify-content:center; z-index:60; padding:20px;
+    align-items:center; justify-content:center; z-index:90; padding:20px;
   }
   .confirm-overlay.show{display:flex;}
   .confirm-box{
@@ -8698,7 +8723,7 @@
    ═══════════════════════════════════════════════════════════════ */
 // Versão exibida discretamente na barra lateral (ver #brand-version) — só
 // precisa trocar aqui quando lançar uma atualização nova.
-const APP_VERSION = '9.15';
+const APP_VERSION = '9.16';
 const SUPABASE_URL = 'https://chcckzziyrvdyjyxncgv.supabase.co';
 const SUPABASE_ANON_KEY = 'sb_publishable_3DRYi8H-u1HZHpaILRTGFg_rUw4WznA';
 const ANEXOS_BUCKET = 'anexos-pedidos';
@@ -11709,9 +11734,21 @@ function agendarSync(atraso){
   syncTimer = setTimeout(()=> { sincronizarSilencioso(); }, atraso == null ? 1200 : atraso);
 }
 
-// A pílula "há novidades" — só aparece quando a tela está ocupada.
+// Versão 9.16 — a pílula "há novidades" NÃO aparece mais.
+//
+// Pedido do usuário: "retire essa notificação de novidades, não precisa
+// avisar, só precisa atualizar sozinho". E é o que acontece: quando a tela
+// está ocupada, `sincronizarSilencioso` já volta a tentar a cada 8 segundos
+// e atualiza sozinho no instante em que ela fica livre. A pílula só dizia
+// "estou esperando" — informação que não muda nada pra quem está usando.
+//
+// A marca continua existindo (`novidadesSeguram`), porque é ela que diz ao
+// resto do app que ainda falta aplicar algo. O que sumiu foi o aviso.
 function marcarNovidades(tem){
   novidadesSeguram = !!tem;
+  const antiga = document.getElementById('pilula-novidades');
+  if(antiga) antiga.remove();
+  if(true) return;
   let p = document.getElementById('pilula-novidades');
   if(!tem){ if(p) p.remove(); return; }
   if(p) return;
@@ -13319,7 +13356,16 @@ function opcoesCodigoItensPedido(p, idsExcluidos){
     // proporcionalmente, é só sugestão, sempre editável antes de gerar.)
     const valorComIPI = parseValor(it.valorSemIPI) * fatorIPI(p);
     const qtdSugerida = temParcial ? qtdRestante : it.quantidade;
-    return `<option value="${it.codigo}" data-item-id="${escAttr(it.dbId)}" data-descricao="${escAttr(it.descricao)}" data-quantidade="${escAttr(qtdSugerida)}" data-valor="${escAttr(it.valorSemIPI)}" data-valorcomipi="${escAttr(valorComIPI)}">${rotulo}</option>`;
+    // Versão 9.16 — o valor POR PEÇA. É com ele que o campo "Valor do item"
+    // passa a acompanhar a quantidade digitada.
+    //
+    // Até aqui `data-valor` era o valor CHEIO do item, mesmo quando só o
+    // restante era sugerido na quantidade: escolher um item 11/11 com 4 já
+    // faturadas sugeria qtd 7 e o valor dos 11. A limitação estava até
+    // documentada aqui em cima — e era ela que o usuário via.
+    const unitSemIPI = qtdTotal > 0 ? (parseValor(it.valorSemIPI) / qtdTotal) : 0;
+    const unitComIPI = qtdTotal > 0 ? (valorComIPI / qtdTotal) : 0;
+    return `<option value="${it.codigo}" data-item-id="${escAttr(it.dbId)}" data-descricao="${escAttr(it.descricao)}" data-quantidade="${escAttr(qtdSugerida)}" data-valorunit="${escAttr(unitSemIPI)}" data-valorunitipi="${escAttr(unitComIPI)}" data-valor="${escAttr(it.valorSemIPI)}" data-valorcomipi="${escAttr(valorComIPI)}">${rotulo}</option>`;
   }).join('');
   return `<option value="">Selecione o item do pedido...</option>${opcoes}<option value="__outro__">Outro / não está na lista</option>`;
 }
@@ -13361,12 +13407,46 @@ function onCodigoSelecionadoChange(selectId){
         if(campo) campo.value = opt.dataset.quantidade || '';
       }
       if(alvos.valor){
+        // Versão 9.16 — item novo escolhido: a marca de "digitei o valor na
+        // mão" cai, e o valor volta a ser calculado pela quantidade.
         const campo = document.getElementById(alvos.valor);
-        const fonte = alvos.valorComIPI ? opt.dataset.valorcomipi : opt.dataset.valor;
-        if(campo) campo.value = fonte ? formatBRL(parseValor(fonte)) : '';
+        if(campo) delete campo.dataset.mexido;
+        valorPelaQuantidade(selectId);
       }
     }
   }
+}
+// Versão 9.16 — "quando colocar a quantidade de itens na nota, já puxar o
+// valor das quantidades informada (podendo ser alteradas)".
+//
+// O valor passa a ser quantidade × valor por peça. Continua editável: quem
+// digitar por cima manda, e aí o campo para de se recalcular sozinho até o
+// item ser trocado — senão o app apagaria o que a pessoa acabou de escrever.
+function valorPelaQuantidade(selectId){
+  const alvos = AUTOFILL_CAMPOS_POR_CODIGO[selectId];
+  if(!alvos || !alvos.valor) return;
+  const campo = document.getElementById(alvos.valor);
+  const sel = document.getElementById(selectId);
+  if(!campo || !sel) return;
+  if(campo.dataset.mexido === '1') return;        // a pessoa digitou: não encosta
+  const opt = sel.selectedOptions && sel.selectedOptions[0];
+  if(!opt || !sel.value || sel.value === '__outro__'){ campo.value = ''; return; }
+  const unit = parseValor(alvos.valorComIPI ? opt.dataset.valorunitipi : opt.dataset.valorunit);
+  const qtdEl = alvos.quantidade ? document.getElementById(alvos.quantidade) : null;
+  const qtd = numQtd(qtdEl ? qtdEl.value : '');
+  if(!unit || !qtd){
+    // Sem quantidade ainda (ou item antigo sem o valor por peça): mantém o
+    // comportamento de sempre, o valor cheio do item.
+    const fonte = alvos.valorComIPI ? opt.dataset.valorcomipi : opt.dataset.valor;
+    campo.value = fonte ? formatBRL(parseValor(fonte)) : '';
+    return;
+  }
+  campo.value = formatBRL(unit * qtd);
+}
+// Marca que o valor foi digitado à mão.
+function valorDigitadoAMao(el){
+  if(el) el.dataset.mexido = '1';
+  formatarMoedaInput(el);
 }
 function valCodigoSelecionado(selectId){
   const sel = document.getElementById(selectId);
@@ -15294,6 +15374,7 @@ function openDetail(id){
   const p = pedidos.find(x=>x.id===id);
   const overlay = document.getElementById('overlay');
   overlay.style.display = 'flex';
+  document.body.classList.add('card-aberto');   // Versão 9.16: congela a tela de trás
   const semNota = isSemNota(p);
 
   if(abaDetalhePedidoId !== id){
@@ -15494,8 +15575,11 @@ function openDetail(id){
           <select id="d-nota-item-codigo" onchange="onCodigoSelecionadoChange('d-nota-item-codigo')">${opcoesCodigoItensPedido(p, idsItensStaged(notaItensPedidoId===p.id ? notaItensAtual : []))}</select>
           <input id="d-nota-item-codigo-outro" placeholder="Digite o código" style="display:none; margin-top:6px;">
         </div>
-        <div class="field"><label>Quantidade</label><input id="d-nota-item-qtd"></div>
-        <div class="field"><label>Valor do item</label><input id="d-nota-item-valor" placeholder="R$" oninput="formatarMoedaInput(this)"></div>
+        <div class="field"><label>Quantidade</label>
+          <input id="d-nota-item-qtd" oninput="valorPelaQuantidade('d-nota-item-codigo')"></div>
+        <div class="field"><label>Valor do item</label>
+          <input id="d-nota-item-valor" placeholder="R$" oninput="valorDigitadoAMao(this)">
+          <div class="detail-sub" style="margin:4px 0 0;">Calculado pela quantidade (valor por peça × qtd). Dá pra digitar por cima.</div></div>
         <button class="btn small" type="button" onclick="adicionarItemNota()">Adicionar item</button>
       </div>
       <div class="field" style="margin-top:8px; max-width:320px;"><label>Foto(s)/vídeo(s) do item (opcional)</label><input type="file" id="d-nota-item-foto" accept="image/*,video/*,.dwg,.dxf,.stl,.step,.stp,.x_t,.x_b" multiple></div>
@@ -15846,8 +15930,27 @@ function openDetail(id){
   if(semNota) renderItensDocSemNota();
   else renderItensNota();
   inicializarBuscaItemPedido(itemEmEdicao, p.tipo);
+  grudarAbasDoCard();                              // Versão 9.16
+  requestAnimationFrame(grudarAbasDoCard);         // depois do layout assentar
 }
-function closeDetail(){ document.getElementById('overlay').style.display='none'; document.getElementById('overlay').innerHTML=''; }
+function closeDetail(){
+  document.getElementById('overlay').style.display='none';
+  document.getElementById('overlay').innerHTML='';
+  document.body.classList.remove('card-aberto');
+}
+// Versão 9.16 — as abas do pedido grudam logo abaixo do cabeçalho, seja qual
+// for a altura dele. O valor fixo de antes (62px) só acertava quando o
+// cabeçalho tinha exatamente uma linha.
+function grudarAbasDoCard(){
+  const card = document.querySelector('#overlay .detail-card');
+  if(!card) return;
+  const cab = card.querySelector(':scope > .detail-head');
+  const abas = card.querySelector(':scope > .detail-tabs');
+  if(!cab || !abas) return;
+  const alt = Math.round(cab.getBoundingClientRect().height);
+  if(alt > 0) abas.style.top = alt + 'px';
+}
+window.addEventListener('resize', ()=>{ try{ grudarAbasDoCard(); }catch(e){} });
 
 function atualizarPrecificacaoItemPedido(){
   const modo = document.getElementById('d-item-precificacao')?.value || 'peca';
@@ -16373,7 +16476,9 @@ async function adicionarItemNota(){
   notaItensAtual.push(linha);
   limparCodigoSelecionado('d-nota-item-codigo');
   document.getElementById('d-nota-item-qtd').value='';
-  document.getElementById('d-nota-item-valor').value='';
+  const campoValorNota = document.getElementById('d-nota-item-valor');
+  campoValorNota.value='';
+  delete campoValorNota.dataset.mexido;   // Versão 9.16
   if(fotoInput) fotoInput.value='';
   renderItensNota();
   // Correção 2026-11-04: tira do select a entrega que acabou de ser

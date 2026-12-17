@@ -24,7 +24,7 @@
 // Time (a trava de papel do app barrava antes de o pedido sair do navegador).
 // v11 — Versão 9.11: a foto "na caixa" não derruba mais todas as fotos da
 // liberação, e as que ficaram órfãs no Storage podem ser recuperadas.
-const CACHE_VERSION = 'v15';
+const CACHE_VERSION = 'v16';
 const CACHE_NAME = 'pedidos-prometals-' + CACHE_VERSION;
 
 const ARQUIVOS_DO_APP = [
